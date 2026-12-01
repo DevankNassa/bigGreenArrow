@@ -36,7 +36,10 @@ export function Button({ label, variant = 'primary', compact = false, disabled, 
       {...rest}>
       <ThemedText
         type="smallBold"
-        style={filled && [styles.filledLabel, { color: variant === 'primary' ? theme.onInk : '#ffffff' }]}>
+        style={[
+          (filled || variant === 'outline') && styles.filledLabel,
+          filled && { color: variant === 'primary' ? theme.onInk : '#ffffff' },
+        ]}>
         {label}
       </ThemedText>
     </Pressable>

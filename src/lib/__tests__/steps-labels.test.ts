@@ -10,6 +10,7 @@ import {
   monthYear,
   moreWeighIns,
   planetKmText,
+  roundTogether,
   shiftText,
   shortDate,
   signedSteps,
@@ -33,7 +34,15 @@ describe('numbers', () => {
   });
 
   it('sign what moved', () => {
-    expect([31_180, -3580, 27_600, 0, 4, 230].map(signedSteps)).toEqual(['+31,000', '−3,600', '+27,500', '0', '0', '+230']);
+    expect([31_000, -3500, 0, -0.2].map(signedSteps)).toEqual(['+31,000', '−3,500', '0', '0']);
+  });
+
+  it('round what is added up together, so the sum holds', () => {
+    expect(roundTogether([31_180, -3580])).toEqual([31_000, -3500]); // the design's week
+    expect(roundTogether([27_400, -760])).toEqual([27_400, -800]);
+    expect(roundTogether([640, -37])).toEqual([640, -40]);
+    expect(roundTogether([27_600, 0])).toEqual([27_500, 0]);
+    expect(roundTogether([0, -0.1])).toEqual([0, 0]);
   });
 });
 

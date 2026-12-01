@@ -44,7 +44,8 @@ export interface StepsData {
   turnOn: () => Promise<void>;
   turnOff: () => Promise<void>;
   set: (patch: Partial<StepsPreferences>) => Promise<void>;
-  refresh: () => void;
+  /** Tries again after a failed read. */
+  refresh: () => Promise<void>;
   openHealthSettings: () => void;
   startDemo: (demo: StepsDemo | null) => void;
   demo: boolean;
@@ -83,13 +84,14 @@ export function StepsProvider({ children }: { children: ReactNode }) {
   const { readCalories } = stored;
 
   useEffect(() => {
+    if (!readingHealth) return;
     const sub = AppState.addEventListener('change', (state) => {
       if (state !== 'active') return;
       setToday(localIsoDate());
       setReads((n) => n + 1);
     });
     return () => sub.remove();
-  }, []);
+  }, [readingHealth]);
 
   useEffect(() => {
     const adapter = activityAdapter;
@@ -123,7 +125,8 @@ export function StepsProvider({ children }: { children: ReactNode }) {
   const on = demo !== null || (supported && stored.on);
   const goal = demo?.goal ?? preferences.goal;
   const unit = demo?.unit ?? preferences.unit;
-  const { series } = analyze(demo?.weighIns ?? weighIns, goal, demo?.trend ?? preferences.trend, today);
+  // Off, the provider does no work at all.
+  const series = on ? analyze(demo?.weighIns ?? weighIns, goal, demo?.trend ?? preferences.trend, today).series : [];
   // A read from before the option was switched off, or while calories were on, must not linger.
   const health = readingHealth && read ? (readCalories ? read.days : withoutFood(read.days)) : null;
   const days = demo?.days ?? health;
@@ -166,7 +169,9 @@ export function StepsProvider({ children }: { children: ReactNode }) {
       setError(null);
       try {
         if (!(await activityAdapter.requestAccess())) return;
-        await patchSteps({ on: true, startDate: stored.startDate ?? localIsoDate() });
+        const now = localIsoDate();
+        setToday(now);
+        await patchSteps({ on: true, startDate: stored.startDate ?? now });
       } catch (e) {
         setError(errorText(e));
       }
@@ -176,7 +181,11 @@ export function StepsProvider({ children }: { children: ReactNode }) {
       if (demo) setDemo((d) => d && { ...d, prefs: { ...d.prefs, ...patch } });
       else await patchSteps(patch);
     },
-    refresh: () => setReads((n) => n + 1),
+    async refresh() {
+      // Asking again shows nothing unless Health never asked, e.g. after moving to a new phone.
+      await activityAdapter?.requestAccess().catch(() => undefined);
+      setReads((n) => n + 1);
+    },
     openHealthSettings: () => activityAdapter?.openSettings(),
     startDemo: setDemo,
     demo: demo !== null,

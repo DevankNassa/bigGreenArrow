@@ -50,11 +50,14 @@ export function stepTotals(
   let steps = 0;
   let km = 0;
   let kcal = 0;
+  // Days and trend are both in order, so walk along the trend with them.
+  let at = 0;
   for (const d of counted) {
+    while (at + 1 < series.length && series[at + 1].date <= d.date) at++;
     const dayKm = d.km ?? (d.steps ?? 0) * (perStepKm ?? 0);
     steps += d.steps ?? 0;
     km += dayKm;
-    kcal += walkingKcal(trendKgOn(series, d.date) ?? 0, dayKm);
+    kcal += walkingKcal(series[at]?.trendKg ?? 0, dayKm);
   }
   const stepsOn = (d: ActivityDay | undefined) => d?.steps ?? 0;
   return {

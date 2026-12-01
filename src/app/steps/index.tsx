@@ -25,6 +25,8 @@ import { pendingUnlocks } from '@/lib/unlocks';
 /** Past this, the estimate still says it is rough. */
 const ROUGH_SD_KCAL = 100;
 
+const UNLOCK_DELAY_MS = 600;
+
 /** The total walked, as a number or as plates, and the way to the goal (SPEC §18). */
 export default function StepsScreen() {
   const theme = useTheme();
@@ -34,7 +36,10 @@ export default function StepsScreen() {
   const celebrated = prefs.celebrated;
   const unlocks = overview ? pendingUnlocks(overview.totals, prefs.country, celebrated, demo).length : 0;
   useEffect(() => {
-    if (focused && unlocks > 0) router.push('/steps/unlocked');
+    if (!focused || unlocks === 0) return;
+    // Once this screen has slid in, so the two transitions don't run into each other.
+    const timer = setTimeout(() => router.push('/steps/unlocked'), UNLOCK_DELAY_MS);
+    return () => clearTimeout(timer);
   }, [focused, unlocks]);
 
   if (!on) return <Redirect href="/" />;

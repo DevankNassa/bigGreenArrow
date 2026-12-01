@@ -86,8 +86,8 @@ afterEach(() => act(async () => screen.unmount()));
 describe('with Labs off', () => {
   it('never touches Health: no permission asked, nothing read, nothing stored', async () => {
     await mount();
-    await act(async () => onAppState?.('active'));
-    expect(seen).toMatchObject({ on: false, available: true, days: null, overview: null });
+    expect(AppState.addEventListener).not.toHaveBeenCalled();
+    expect(seen).toMatchObject({ on: false, available: true, days: null, overview: null, series: [] });
     expect(mockAdapter.requestAccess).not.toHaveBeenCalled();
     expect(mockAdapter.readDays).not.toHaveBeenCalled();
     expect(mockPatch).not.toHaveBeenCalled();
@@ -154,6 +154,13 @@ describe('with Labs on', () => {
     await act(async () => onAppState?.('active'));
     expect(seen.error).toBe('locked');
     expect(seen.overview!.totals.today).toBe(7000);
+
+    // Trying again asks for access first, which a new phone needs, and reads.
+    mockAdapter.readDays.mockResolvedValue(days(5, { steps: 9000 }));
+    await act(() => seen.refresh());
+    expect(mockAdapter.requestAccess).toHaveBeenCalledTimes(1);
+    expect(seen.error).toBeNull();
+    expect(seen.overview!.totals.today).toBe(9000);
   });
 
   const profile = { heightCm: 180, birthYear: 1980, sex: 'male' as const };

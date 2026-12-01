@@ -9,7 +9,7 @@ import { dayNumber } from '@/engine';
 import { WALK_IN_STEPS, weekLedger, type Forecast, type LedgerLine } from '@/engine/steps';
 import { useTheme } from '@/hooks/use-theme';
 import { haptic } from '@/lib/haptics';
-import { dayCount, grouped, shiftText, signedSteps } from '@/lib/steps-labels';
+import { dayCount, grouped, roundTogether, shiftText, signedSteps } from '@/lib/steps-labels';
 
 /** Why the estimate moved in the last week, against the plan (SPEC §18). It explains; it adds nothing. */
 export default function WhyScreen() {
@@ -20,7 +20,12 @@ export default function WhyScreen() {
 }
 
 const roundTo = (n: number, to: number) => Math.round(n / to) * to;
-const over = (n: number) => `${n >= 0 ? 'over' : 'under'} plan`;
+
+/** "Ate 2,000 over plan", "Walked on plan". */
+function againstPlan(verb: string, over: number): string {
+  const n = roundTo(Math.abs(over), Math.abs(over) >= 1000 ? 100 : 10);
+  return n === 0 ? `${verb} on plan` : `${verb} ${grouped(n)} ${over > 0 ? 'over' : 'under'} plan`;
+}
 
 function WhyBody({ forecast }: { forecast: Forecast }) {
   const { days, today, prefs, set } = useSteps();
@@ -57,18 +62,18 @@ function WhyBody({ forecast }: { forecast: Forecast }) {
     );
   }
 
-  const { food, steps, netDays, netSteps, walkIn } = ledger;
+  const { food, steps, netDays, walkIn } = ledger;
+  const [foodSteps, walkSteps] = roundTogether([food?.shiftSteps ?? 0, steps?.shiftSteps ?? 0]);
   const debt = food && food.over > 0 ? roundTo(food.over, food.over >= 1000 ? 100 : 10) : 0;
   const walkDays = walkIn && { lo: Math.max(1, Math.round(walkIn.lo)), hi: Math.max(1, Math.round(walkIn.hi)) };
   const walking =
     prefs.walkIn !== undefined && dayNumber(today) - dayNumber(prefs.walkIn.from) < prefs.walkIn.days;
-  const rounded = (n: number) => grouped(roundTo(Math.abs(n), Math.abs(n) >= 1000 ? 100 : 10));
 
   return (
-    <PaperPage title="This week" subtitle={`Left to goal: ${signedSteps(netSteps)} steps`}>
+    <PaperPage title="This week" subtitle={`Left to goal: ${signedSteps(foodSteps + walkSteps)} steps`}>
       <View>
-        {food && <LedgerRow label={`Ate ${rounded(food.over)} ${over(food.over)}`} line={food} />}
-        {steps && <LedgerRow label={`Walked ${rounded(steps.over)} ${over(steps.over)}`} line={steps} />}
+        {food && <LedgerRow label={againstPlan('Ate', food.over)} line={food} shiftSteps={foodSteps} />}
+        {steps && <LedgerRow label={againstPlan('Walked', steps.over)} line={steps} shiftSteps={walkSteps} />}
         <StatRow label="Finish date" value={shiftText(netDays)} last={!planRow} />
         {planRow}
       </View>
@@ -102,12 +107,12 @@ function WhyBody({ forecast }: { forecast: Forecast }) {
   );
 }
 
-function LedgerRow({ label, line }: { label: string; line: LedgerLine }) {
+function LedgerRow({ label, line, shiftSteps }: { label: string; line: LedgerLine; shiftSteps: number }) {
   const later = line.shiftDays > 0;
   return (
     <StatRow
       label={label}
-      value={`${signedSteps(line.shiftSteps)} steps`}
+      value={`${signedSteps(shiftSteps)} steps`}
       sub={shiftText(line.shiftDays)}
       tone={Math.abs(line.shiftDays) < 0.05 ? 'plain' : later ? 'warn' : 'accent'}
     />

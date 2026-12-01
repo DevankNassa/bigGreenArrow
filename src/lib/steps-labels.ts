@@ -68,12 +68,22 @@ export function shiftText(days: number): string {
   return `${dayCount(days)} ${days > 0 ? 'later' : 'sooner'}`;
 }
 
-/** "+31,000", "−3,500": steps added to or taken off what's left, rounded like the estimate they explain. */
+/** "+31,000", "−3,500", "0". */
 export function signedSteps(n: number): string {
-  const size = Math.abs(n) >= 10_000 ? 500 : Math.abs(n) >= 1000 ? 100 : 10;
-  const r = round(n, size);
+  const r = Math.round(n);
   if (r === 0) return '0';
   return `${r > 0 ? '+' : '−'}${grouped(Math.abs(r))}`;
+}
+
+/**
+ * Rounds steps that are shown with their sum to one size, coarse enough not to
+ * look exact and fine enough to keep the smallest, so the sum still adds up.
+ */
+export function roundTogether(values: readonly number[]): number[] {
+  const sizes = values.map(Math.abs).filter((n) => n >= 5);
+  const [least, most] = [Math.min(...sizes), Math.max(...sizes)];
+  const size = most >= 10_000 && least >= 2500 ? 500 : most >= 1000 ? 100 : 10;
+  return values.map((n) => round(n, size) || 0);
 }
 
 /** A weight in whole units, for "levels off near 86 kg". */

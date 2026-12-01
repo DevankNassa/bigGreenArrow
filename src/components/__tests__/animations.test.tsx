@@ -6,6 +6,7 @@ import { ArrowSummary } from '@/components/arrow-summary';
 import { CelebrationBurst } from '@/components/celebration-burst';
 import { HistoryChart } from '@/components/history-chart';
 import { PosterHero, type HeroMotion } from '@/components/poster-hero';
+import { UnlockScene } from '@/components/steps/unlock-scene';
 import { TrendArrow } from '@/components/trend-arrow';
 import { analyze, type Goal, type TrendSettings, type WeighIn } from '@/engine';
 import { historyRows } from '@/lib/history';
@@ -13,6 +14,15 @@ import { HISTORY_RANGES, pointsInRange, weeklyReadings } from '@/lib/history-cha
 import { onUiThread } from '@/test/ui-thread';
 
 const mockWorklets: (() => unknown)[] = [];
+let mockReduceMotion = false;
+const mockHaptics: string[] = [];
+jest.mock('@/lib/haptics', () => ({
+  haptic: (beat: string) => mockHaptics.push(beat),
+  hapticTimeline: (beats: readonly (readonly [number, string])[]) => {
+    const timers = beats.map(([ms, beat]) => setTimeout(() => mockHaptics.push(beat), ms));
+    return () => timers.forEach(clearTimeout);
+  },
+}));
 
 jest.mock('react-native-reanimated', () => {
   const actual = jest.requireActual('react-native-reanimated');
@@ -20,7 +30,7 @@ jest.mock('react-native-reanimated', () => {
     ...actual,
     __esModule: true,
     default: actual.default,
-    useReducedMotion: () => false,
+    useReducedMotion: () => mockReduceMotion,
     useAnimatedStyle: (worklet: () => unknown) => {
       mockWorklets.push(worklet);
       return {};
@@ -87,6 +97,53 @@ describe('animations on the UI thread', () => {
   });
 });
 
+describe('the unlock moment', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    mockHaptics.length = 0;
+    mockReduceMotion = false;
+  });
+  afterEach(() => {
+    mockReduceMotion = false;
+    jest.useRealTimers();
+  });
+
+  const scene = <UnlockScene kicker="Achievement 7 of 30" lines={['Half a', 'million']} text="500,000 steps." />;
+  const play = () => {
+    let rendered: ReturnType<typeof create> | undefined;
+    act(() => {
+      rendered = create(scene);
+    });
+    act(() => {
+      jest.advanceTimersByTime(3000);
+    });
+    act(() => rendered?.unmount());
+  };
+
+  test('runs on the UI thread', () => runThrough(scene));
+
+  test('lands with a heavy tap', () => {
+    play();
+    expect(mockHaptics).toEqual(['land', 'rigid', 'rigid', 'success']);
+  });
+
+  test('only plays the success tap with reduced motion', () => {
+    mockReduceMotion = true;
+    play();
+    expect(mockHaptics).toEqual(['success']);
+  });
+
+  test('stops its haptics when closed early', () => {
+    let rendered: ReturnType<typeof create> | undefined;
+    act(() => {
+      rendered = create(scene);
+    });
+    act(() => rendered?.unmount());
+    jest.advanceTimersByTime(3000);
+    expect(mockHaptics).toEqual([]);
+  });
+});
+
 const LOSE: Goal = {
   type: 'lose',
   targetKg: 70,
@@ -128,6 +185,10 @@ describe('home and History render and animate for any history', () => {
       for (const today of [days[days.length - 1], days[days.length - 1] + 30]) {
         const analysis = analyze(history(days, kgAt), goal, SETTINGS, asOf(today));
         runThrough(<ArrowSummary analysis={analysis} goal={goal} unit="kg" topInset={47} nav={{ onSettings: () => undefined }} />);
+        // With the Labs row.
+        runThrough(
+          <ArrowSummary analysis={analysis} goal={goal} unit="kg" linkRow={{ label: 'Steps today', value: '6,140', onPress: () => undefined }} />,
+        );
 
         // What the History screen builds from the same analysis.
         const weighIns = history(days, kgAt);
