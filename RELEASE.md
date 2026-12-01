@@ -32,7 +32,10 @@ App Store Connect (https://appstoreconnect.apple.com):
       ID `com.devanknassa.biggreenarrow`, SKU (any string, e.g. `biggreenarrow`).
 - [ ] **To do before the first App Review submission:** App Information →
       **Privacy Policy URL**. Apple requires one from apps that use
-      HealthKit. Internal TestFlight builds work without it.
+      HealthKit. Internal TestFlight builds work without it. The policy must
+      name everything the app can read from Health: body weight, and with the
+      Labs option *Steps to goal* on, **steps, walking + running distance and
+      calories eaten** (SPEC §18). Update it whenever that list changes.
 
 GitHub secrets (run in `~/ios-signing`, from this repo's folder or with `-R DevankNassa/bigGreenArrow`):
 ```sh

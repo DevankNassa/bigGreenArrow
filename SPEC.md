@@ -32,8 +32,8 @@ A single scale reading is a snapshot. Water, sodium, glycogen, digestion, and ti
 7. **Free.** No ads, no in-app purchases, no subscriptions, no paywalled features. No backend, so running costs stay at zero.
 
 ### Non-Goals (v1)
-- Calorie or macro tracking, food logging
-- Workout tracking
+- Calorie or macro tracking, food logging. (Labs may read a daily calorie total from Health, see §18; there is still no food logging)
+- Workout tracking. (Labs may read daily steps and walking distance)
 - Social features, sharing feeds, leaderboards
 - Cloud accounts or multi-device sync
 - Medical advice or diagnosis
@@ -202,6 +202,7 @@ The arrow needs enough data before it can mean anything.
 └─────────────────────────────┘
 ```
 - The scale weight is visually secondary on purpose.
+- With the Labs option on (§18), one more green row, *"Steps today"*, opens the Steps screen.
 - Optional setting: **"Hide scale weight"**, which shows only trend and rate. This helps users who find raw numbers stressful.
 
 ### 7.2 Log Weight
@@ -249,6 +250,7 @@ The arrow needs enough data before it can mean anything.
 Settings changes are collected in a draft and saved with a **Save changes** button, so goal validation and the over-1% warning (§7.5.2) run once, on save. The warning comes back only when the fastest pace or the goal type changed.
 
 **Built so far:** Goal, Pace (preset chips), Arrow zones (vertical slider), Trend, Units, Hide scale weight, Health, Export CSV, Delete all data. **Still to come:** Celebrations, Reminders, CSV import.
+| **Labs** | Steps to goal (iPhone only, §18) | off |
 | **Health** | Read weight from Apple Health / Health Connect | on if permission granted |
 | | Write manual entries back to Health | on |
 | | Re-import full history | (action) |
@@ -290,7 +292,7 @@ The home screen redirects to onboarding until it is finished.
 > **Note on Google Fit:** Google has deprecated the Google Fit APIs in favor of Health Connect. Google Fit, Samsung Health, Withings, Fitbit, and most smart-scale apps write their data into Health Connect, so reading from Health Connect gets Google Fit weight data and more.
 
 ### 8.1 Read
-- **Permissions:** read body weight only. The app asks for nothing else.
+- **Permissions:** read body weight only. The app asks for nothing else, unless the user turns on the Labs option (§18), which then asks to read steps, walking + running distance and dietary energy.
 - **First connection:** import all available weight history.
 - **Ongoing sync:** pull new samples each time the app comes to the foreground. On iOS, also use a HealthKit background observer so the widget and reminders stay current. On Android, use the Health Connect changes token to fetch only what changed. *(Built: foreground sync with the HealthKit anchor and the Health Connect changes token. The iOS background observer waits for the widget and reminders.)*
 - **History limit (Android):** the app also asks for `READ_HEALTH_DATA_HISTORY`; without it Health Connect only returns the 30 days before permission was first granted.
@@ -343,8 +345,23 @@ Settings {
   celebrations: boolean
   reminder: { enabled: boolean, time: 'HH:mm', onlyIfNoSync: boolean }
   health: { read: boolean, writeBack: boolean, lastSyncToken?: string }
+  labs: { steps: StepsSettings }   // §18
+}
+
+StepsSettings {
+  on: boolean                // default false
+  startDate?: local date     // set the first time it's turned on; editable
+  view: 'number' | 'plates'
+  caloriePlan?, stepPlan?    // a day
+  readCalories: boolean      // default true
+  heightCm?, birthYear?, sex?, country?
+  celebrated: string[]       // achievements whose unlock moment has been shown
+  model?                     // the learned estimate, kept for a week
+  walkIn?: { from, days }
 }
 ```
+
+Stored preferences are merged over the defaults at every level, so a setting added later keeps its default. Daily steps, distance and calories are not stored: they are read from Health each time.
 
 Trend values are **derived**. They are recomputed from weigh-ins and cached, never treated as the source of truth, so any edit, delete, or settings change recomputes them correctly.
 
@@ -377,6 +394,7 @@ Trend values are **derived**. They are recomputed from weigh-ins and cached, nev
 - Show a clear "not medical advice" note in onboarding and on the About screen.
 - Warn when the optimal pace max is above 1% BW/week in either direction (§7.5.2).
 - Never show celebration visuals for the "too fast" state.
+- Never show or suggest a calorie plan below the floor, and say to talk to a doctor before going lower (§18.3).
 
 ## 13. Tech Stack (decided)
 
@@ -450,9 +468,57 @@ The app has no analytics, so these can only be measured through opt-in feedback 
 | 2026-11-03 | Arrow zones edited with a vertical multi-tab slider in Settings |
 | 2026-11-09 | Optimal and On target use the "on fire" hero: ink block, green arrow on a cel-style fire trail. Other states get a chip, a subline and a plain-language sentence |
 | 2026-11-09 | Faster calibration: the arrow is live from day 2 using a shrunk early rate; "early read" until 5 weigh-ins over 7 days. Replaces the 5-weigh-ins/7-days calibration gate |
+| 2026-12-01 | Labs: optional features, off by default, in Settings. First one: Steps to goal (§18), iPhone only. It may read daily steps, walking distance and a calorie total from Health; no food logging. Changes the v1 non-goals |
 | 2026-10-21 | Storage: SQLite (`expo-sqlite`), schema versioned with `PRAGMA user_version`. Preferences stored as JSON values per key |
 | 2026-10-21 | Onboarding order: intro → units → goal → pace. Pace uses steppers with preset chips instead of sliders |
 | 2026-10-21 | The rate is hidden while calibrating; a rate from a few points is noise (calibrating is now day 1 only, see 2026-11-09) |
 
 ## 17. Open Questions
 1. **Optimal / On target celebration animation:** a first Duolingo-style pass is in (§6.5, 2026-10-21). It still needs tuning on a real device, especially the haptic feel on Android. It is drawn with plain Views; moving it to Skia (§13) is still open.
+
+## 18. Labs: Steps to goal
+
+An optional part of the app that counts the steps toward a weight-loss goal and says how far it still is, as a range. Off by default and visible in Settings → Labs. iPhone only for now; hidden on Android, web and iPad. With it off nothing changes, and no new permission is asked.
+
+### 18.1 Data
+- Turning it on asks Apple Health for **read** access to steps, walking + running distance and dietary energy. Weight-only users never see that prompt. Nothing is written, and nothing leaves the phone.
+- Read per **local calendar day** (midnight to midnight) with HealthKit's daily statistics (cumulative sum), which count what the phone and the Watch both recorded once. Raw samples are never added up.
+- A day Health has nothing for is empty, not zero. Calories under 800 a day count as partly logged and are skipped.
+- iOS never reveals a denied read, so no steps at all shows *"No steps yet, check permissions"* with a button to the Health app.
+- The total counts from the day the option was turned on (editable).
+- Height, birth year and sex are typed in Labs and used only for the burn estimate. Without them, steps show but no forecast. They are not read from Health, to keep the permission prompt small.
+
+### 18.2 Estimate
+Only for a `lose` goal with a target weight. Pure functions in `src/engine/steps`.
+
+```
+rmr      = 10·kg + 6.25·cm − 5·age + (male 5, female −161)
+burn     = 1.2·rmr + offset + eff·0.5·kg·km          eff ∈ {1, 0.86, 0.72}
+a        = 12 + eff·0.5·steps·kmPerStep
+b        = 1.2·(6.25·cm − 5·age + c) + offset
+levelOff = (kcal − b) / a
+days     = (7700/a)·ln((W0 − levelOff) / (goal − levelOff))      unreachable when levelOff ≥ goal
+```
+- `W0` is the trend weight. `kmPerStep` is measured from the last 28 days, with 0.414·height as the fallback.
+- **Range:** all the walking counts, down to 72% of it (the body offsets about 28% on average), combined with what hasn't been learned yet. Never a single date without its range nearby.
+- **Learning:** starts from the formula. With food logged, mean intake and the weight's slope over the last 56 days give a personal `offset`, pulled toward zero by the slope's uncertainty, 7700·0.7/√Sxx kcal a day (about 190 at 3 weeks, 45 at 8; wider with gaps). Without logs, intake is inferred from the slope instead, pulled toward the plan.
+- **What it assumes each day:** the user's plan, when food is logged to check it against. Otherwise what they eat and walk now (last four weeks). With a plan, a row points out where the last four weeks lead if that is clearly later or levels off short.
+- No forecast before weigh-ins on **14 days**. Learned again at most **once a week**, so it doesn't jump; in between it counts down. Changing the plan or goal shows at once.
+
+### 18.3 Calorie floor
+The larger of 90% of resting burn (rounded to 50) and 1,500 (male) or 1,200 (female). A cautious heuristic, not medical guidance. No plan, map position or suggestion goes below it, and the UI says *"Talk to a doctor before going lower"*. The estimate is for adults.
+
+### 18.4 Screens
+| Screen | What it shows |
+|---|---|
+| Steps | Total steps and calories walked off, with a progress bar; or a plate per kilo between the starting trend weight and the goal, filled by walking energy (7,700 kcal each). Today, this week, left to goal, time, why it moved |
+| Time map | Calories eaten a day against steps a day, with filled bands of months to the goal, a hatched area where weight levels off short of it and a hatched strip below the floor. A white trail shows the user's real weekly averages, a puck their plan, with a key for both. Dragging tries a plan; nothing is saved until *Make this my plan*. Steppers do the same without dragging. Bounds and bands come from the person's own numbers |
+| Path and fuel | The trend so far and the range to the goal line, to scrub through; 14 days of eaten against burned, each with its effect on the finish |
+| Why it moved | The last 7 full days over or under plan, as steps and days. *Let it ride* (default) or *Walk it in* (at most 1,000 more steps a day). It explains a change the trend already shows and is never added on top. A debt never lowers the food plan |
+| Out of reach | Where weight levels off, how short, and the calories or steps that reach the goal in about 24 months |
+| Too little data | Totals and *"Learning how you burn"*, with no estimate |
+| Achievements | 30, worked out from the days walked. No streaks: a missed day loses nothing. Four are hidden until earned. Once celebrated, one stays done |
+| Planet | Real distances, each checked against a source noted beside it in `planet.ts`. The user's own country comes from a small table |
+| Unlock | The plate stamps down with a heavy tap, once per achievement. Reduced motion: everything in place, and the success haptic |
+
+For `gain` and `maintain`, steps and achievements show without a forecast.
