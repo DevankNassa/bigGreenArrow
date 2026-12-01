@@ -8,7 +8,14 @@ import { pullFromHealth, pushToHealth, removeFromHealth, serialize } from '@/hea
 import type { HealthAdapter } from '@/health/types';
 
 import { deleteAllData, type Db } from './db';
-import { DEFAULT_PREFERENCES, getPreferences, setPreference, type Preferences } from './preferences';
+import {
+  DEFAULT_PREFERENCES,
+  getPreferences,
+  patchSteps,
+  setPreference,
+  type Preferences,
+  type StepsPreferences,
+} from './preferences';
 import { deleteWeighIn, insertWeighIn, listWeighIns, updateWeighIn } from './weigh-ins';
 
 /** Live state of Apple Health / Health Connect sync, for Settings and onboarding. */
@@ -31,6 +38,8 @@ interface Data {
   setPreference: <K extends keyof Preferences>(key: K, value: Preferences[K]) => Promise<void>;
   /** Several preferences in one go, e.g. when finishing onboarding or saving Settings. */
   setPreferences: (values: Partial<Preferences>) => Promise<void>;
+  /** Changes some of the Labs steps settings. */
+  patchSteps: (patch: Partial<StepsPreferences>) => Promise<void>;
   deleteAllData: () => Promise<void>;
   /** Asks for permission and imports the full history. Resolves to the number imported, or null if not connected. */
   connectHealth: () => Promise<number | null>;
@@ -173,6 +182,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
         await setPreference(db, key, value);
       }
       update((d) => ({ ...d, preferences: { ...d.preferences, ...values } }));
+    },
+    async patchSteps(patch) {
+      await patchSteps(db, patch);
+      update((d) => {
+        const { labs } = d.preferences;
+        return { ...d, preferences: { ...d.preferences, labs: { ...labs, steps: { ...labs.steps, ...patch } } } };
+      });
     },
     async deleteAllData() {
       await serialize(() => deleteAllData(db));

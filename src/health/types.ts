@@ -1,4 +1,5 @@
-import type { WeighInSource } from '@/engine';
+import type { IsoDate, WeighInSource } from '@/engine';
+import type { ActivityDay } from '@/engine/steps';
 
 export type HealthSource = Extract<WeighInSource, 'apple_health' | 'health_connect'>;
 
@@ -52,6 +53,16 @@ export interface HealthAdapter {
   write(timestamp: string, weightKg: number): Promise<string | undefined>;
   /** Deletes samples this app wrote earlier. */
   remove(externalIds: string[]): Promise<void>;
+  /** Opens the screen where the user manages this app's health permissions. */
+  openSettings(): void;
+}
+
+/** Daily steps, walking distance and calories eaten, for the Labs option (SPEC §18). Read only. */
+export interface ActivityAdapter {
+  /** Shows the system prompt for these types. Only called when the user turns the option on. */
+  requestAccess(): Promise<boolean>;
+  /** One entry per local calendar day, `from` to `to`. `calories` false leaves food out of the read. */
+  readDays(from: IsoDate, to: IsoDate, calories: boolean): Promise<ActivityDay[]>;
   /** Opens the screen where the user manages this app's health permissions. */
   openSettings(): void;
 }

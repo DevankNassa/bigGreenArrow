@@ -9,6 +9,7 @@ import { LiveAppIcon } from '@/components/live-app-icon';
 import { Colors, Type } from '@/constants/theme';
 import { DataProvider } from '@/data/data-context';
 import { DATABASE_NAME, migrate } from '@/data/db';
+import { StepsProvider } from '@/data/steps-context';
 
 /** Catches a screen that throws while rendering, so the app shows a message instead of closing. */
 export { ScreenError as ErrorBoundary } from '@/components/screen-error';
@@ -35,18 +36,20 @@ export default function RootLayout() {
     <ThemeProvider value={navTheme}>
       <SQLiteProvider databaseName={DATABASE_NAME} onInit={migrate}>
         <DataProvider>
-          <LiveAppIcon />
-          <Stack
-            screenOptions={{
-              headerShown: false,
-              headerShadowVisible: false,
-              headerTitleStyle: { fontFamily: Type.display },
-            }}>
-            <Stack.Screen name="index" />
-            <Stack.Screen name="log" options={{ presentation: 'modal' }} />
-            <Stack.Screen name="onboarding" options={{ gestureEnabled: false }} />
-            <Stack.Screen name="demo" options={{ headerShown: true, title: 'Demo scenarios' }} />
-          </Stack>
+          <StepsProvider>
+            <LiveAppIcon />
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                headerShadowVisible: false,
+                headerTitleStyle: { fontFamily: Type.display },
+              }}>
+              <Stack.Screen name="index" />
+              <Stack.Screen name="log" options={{ presentation: 'modal' }} />
+              <Stack.Screen name="onboarding" options={{ gestureEnabled: false }} />
+              <Stack.Screen name="demo" options={{ headerShown: true, title: 'Demo scenarios' }} />
+            </Stack>
+          </StepsProvider>
         </DataProvider>
       </SQLiteProvider>
     </ThemeProvider>
