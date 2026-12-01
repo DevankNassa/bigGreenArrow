@@ -3,6 +3,7 @@ import {
   COUNTRIES,
   PLANET,
   achievementStates,
+  lastTwoWeeks,
   plates,
   sortAchievements,
   stepTotals,
@@ -181,5 +182,22 @@ describe('weekly points for the trail', () => {
     expect(inferred.map((p) => p.steps)).toEqual([1000, 2000, 3000]);
     expect(inferred.every((p) => p.kcal === 2222)).toBe(true);
     expect(weeklyPoints(days, TODAY, 6, () => null)).toEqual([]);
+  });
+});
+
+describe('the last two weeks', () => {
+  const day = (ago: number, over: Partial<ActivityDay>): ActivityDay => ({ date: addDays(TODAY, -ago), ...over });
+
+  it('average the days before today that have something', () => {
+    const days = [
+      day(20, { steps: 1, kcal: 9000 }),
+      ...Array.from({ length: 14 }, (_, i) => day(14 - i, { steps: 6000, ...(i % 2 === 0 && { kcal: 2100 }) })),
+      day(0, { steps: 99, kcal: 900 }),
+    ];
+    expect(lastTwoWeeks(days, TODAY)).toEqual({ kcal: 2100, steps: 6000 });
+  });
+
+  it('say nothing with too little', () => {
+    expect(lastTwoWeeks([day(1, { steps: 5000, kcal: 2000 })], TODAY)).toEqual({ kcal: null, steps: null });
   });
 });

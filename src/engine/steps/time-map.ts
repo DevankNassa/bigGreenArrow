@@ -24,6 +24,8 @@ const BANDS = 5;
 const MIN_TOP_STEPS = 10_000;
 const MAX_TOP_STEPS = 30_000;
 const MIN_KCAL_SPAN = 500;
+/** Share of the width, halfway up, that shows where weight levels off. */
+const OFF_SHARE = 0.3;
 const MAX_KCAL_SPAN = 1600;
 
 const floorTo = (n: number, to: number) => Math.floor(n / to) * to;
@@ -53,8 +55,13 @@ export function timeMap(
   while (top < MAX_TOP_STEPS && kcalAt(Infinity, top) < floorKcal + 150) top += 1000;
 
   const left = floorKcal - 100;
-  const reachable = kcalAt(Infinity, top);
-  const wanted = Math.max(reachable + 100, ...points.map((p) => p.kcal + 60), floorKcal + MIN_KCAL_SPAN - 100);
+  const halfway = kcalAt(Infinity, (bottom + top) / 2);
+  const wanted = Math.max(
+    kcalAt(Infinity, top) + 50,
+    (halfway - OFF_SHARE * left) / (1 - OFF_SHARE),
+    ...points.map((p) => p.kcal + 60),
+    left + MIN_KCAL_SPAN,
+  );
   const right = ceilTo(Math.min(wanted, left + MAX_KCAL_SPAN), 50);
 
   // From the fastest time on the map, at the floor with the most steps.

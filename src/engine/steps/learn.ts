@@ -57,6 +57,9 @@ export interface LearnInput {
   useIntake: boolean;
 }
 
+/** Fewer logged days than this say nothing about how someone eats now. */
+const MIN_RECENT_LOGS = 5;
+
 export type Learned =
   | { status: 'too_little'; weighIns: number; needed: number }
   | { status: 'ok'; model: BurnModel };
@@ -110,7 +113,7 @@ export function learn({ daily, trendKg, days, body, today, planKcal, useIntake }
     const seen = perEff((e) => shrink(burned - formula[e], Math.hypot(slopeSd, intakeSd), 0, BURN_PRIOR_SD_KCAL).value);
     const { sd } = shrink(0, Math.hypot(slopeSd, intakeSd), 0, BURN_PRIOR_SD_KCAL);
     const recentIntakes = lastDays.map(loggedKcal).filter((k): k is number => k !== null);
-    const nowKcal = mean(recentIntakes.length >= 5 ? recentIntakes : intakes);
+    const nowKcal = mean(recentIntakes.length >= MIN_RECENT_LOGS ? recentIntakes : intakes);
     return {
       status: 'ok',
       model: {

@@ -20,6 +20,12 @@ export const Colors = {
     /** Fill of primary buttons and selected segments. */
     ink: '#111111',
     onInk: '#FFFFFF',
+    /** Text that opens something or is good news. */
+    accent: '#0F7A3A',
+    /** Text that is bad news. */
+    warn: '#C2410C',
+    /** The black block at the top of the Steps screens. */
+    heroBlock: '#111111',
   },
   dark: {
     text: '#F4F1EA',
@@ -29,6 +35,9 @@ export const Colors = {
     textSecondary: '#B8B2A6',
     ink: '#F4F1EA',
     onInk: '#111111',
+    accent: '#22C55E',
+    warn: '#FB923C',
+    heroBlock: '#000000',
   },
 } as const;
 
@@ -86,6 +95,22 @@ export const HeroColors: Record<ArrowTone, HeroPalette> = {
 
 /** The green period after a celebrating headline. */
 export const HeroAccent = '#22C55E';
+
+/** Text on a black block that isn't the headline. */
+export const HeroSoftText = '#E9E5DB';
+
+/** A weight plate, from the rim in (achievements, and a plate per kilo). */
+export const PlateColors = {
+  full: ['#0F7A3A', '#0A5C2B', '#22C55E'],
+  part: ['#86D9A3', '#4FAE70', '#0A5C2B'],
+  /** The unlock moment, on black. */
+  shine: ['#22C55E', '#0F7A3A', '#111111'],
+} as const;
+
+/** The time map, from the fastest band to the slowest, then past the last band. */
+export const MapBandColors = ['#A7F3C0', '#5FDD8A', '#22C55E', '#158A40', '#0F5C2C', '#0C3A1E'] as const;
+/** Where weight levels off short of the goal. */
+export const MapOffColors = { fill: '#2A140A', hatch: '#C2410C' } as const;
 
 /** Celebration confetti: flat poster pieces over the hero block. */
 export const ConfettiColors = ['#FFFFFF', '#FACC15', '#111111', '#FFFFFF', '#FACC15'];

@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -46,6 +46,7 @@ export function ArrowSummary({
   topInset = 0,
   nav,
   hideScaleWeight = false,
+  linkRow,
 }: {
   analysis: Analysis;
   goal: Goal;
@@ -54,6 +55,8 @@ export function ArrowSummary({
   topInset?: number;
   nav?: { onHistory?: () => void; onSettings: () => void };
   hideScaleWeight?: boolean;
+  /** One more row under the numbers that opens something, e.g. "Steps today" from Labs. */
+  linkRow?: { label: string; value: string; onPress: () => void };
 }) {
   const theme = useTheme();
   const reduceMotion = useReducedMotion();
@@ -165,7 +168,7 @@ export function ArrowSummary({
           </Rise>
         )}
 
-        {shown.length > 0 && (
+        {(shown.length > 0 || linkRow) && (
           <View style={[styles.rows, { borderBottomColor: theme.text }]}>
             {shown.map((r, i) => (
               <Rise key={r.label} delay={rise + 150 * (i + 1)} animate={!reduceMotion}>
@@ -181,6 +184,20 @@ export function ArrowSummary({
                 </View>
               </Rise>
             ))}
+            {linkRow && (
+              <Rise delay={rise + 150 * (shown.length + 1)} animate={!reduceMotion}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${linkRow.label}, ${linkRow.value}`}
+                  onPress={linkRow.onPress}
+                  style={({ pressed }) => [styles.row, { borderTopColor: theme.text, opacity: pressed ? 0.6 : 1 }]}>
+                  <ThemedText type="smallBold" themeColor="accent" style={styles.rowLabel}>
+                    {linkRow.label}
+                  </ThemedText>
+                  <Text style={[styles.rowValue, { color: theme.accent }]}>{`${linkRow.value} ›`}</Text>
+                </Pressable>
+              </Rise>
+            )}
           </View>
         )}
 

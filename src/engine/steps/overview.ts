@@ -2,7 +2,7 @@ import { dayNumber } from '../daily';
 import type { Goal, IsoDate, TrendPoint } from '../types';
 import { ageInYear, calorieFloor, kmPerStep } from './burn';
 import { RELEARN_DAYS } from './constants';
-import { estimate, steadyBasis, type Estimate, type Range } from './forecast';
+import { basisAt, estimate, type Estimate, type Range } from './forecast';
 import { learn } from './learn';
 import { plates, stepTotals, trendKgOn, type Plates, type StepTotals } from './totals';
 import type { ActivityDay, Basis, Body, BurnModel, Sex } from './types';
@@ -50,7 +50,7 @@ export interface Forecast {
   /** Counted from `model.date`; see `remaining`. */
   estimate: Extract<Estimate, { kind: 'reaches' | 'levels_off' }>;
   /**
-   * With a plan basis: where the last two weeks lead instead, when that is
+   * With a plan basis: where the last four weeks lead instead, when that is
    * clearly later than the plan or never arrives.
    */
   drift: Estimate | null;
@@ -92,7 +92,7 @@ export interface OverviewInput {
 }
 
 /** A clearly later finish than the plan's, worth pointing out. */
-const DRIFT_RATIO = 1.2;
+const DRIFT_RATIO = 1.3;
 
 /** The body behind the burn formula, once the person has entered all of it. */
 export function bodyOf(s: StepsSettings, today: IsoDate): Body | null {
@@ -169,8 +169,8 @@ function forecastState(input: OverviewInput): Pick<StepsOverview, 'forecast' | '
 }
 
 /** The plan as a forecast basis. A plan can't sit below the floor; without a steps plan, steps stay as they are now. */
-export function planBasis(s: StepsSettings, model: BurnModel, floorKcal: number): Basis {
-  return steadyBasis(Math.max(s.caloriePlan ?? model.now.kcal[1], floorKcal), s.stepPlan ?? model.now.steps);
+export function planBasis(s: Pick<StepsSettings, 'caloriePlan' | 'stepPlan'>, model: BurnModel, floorKcal: number): Basis {
+  return basisAt(model, Math.max(s.caloriePlan ?? model.now.kcal[1], floorKcal), s.stepPlan ?? model.now.steps);
 }
 
 function drift(plan: Estimate, now: Estimate): Estimate | null {

@@ -5,15 +5,19 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ArrowSummary } from '@/components/arrow-summary';
 import { Button } from '@/components/button';
 import { PosterHero } from '@/components/poster-hero';
+import { StatRow } from '@/components/steps/parts';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useData } from '@/data/data-context';
+import { useSteps } from '@/data/steps-context';
 import { analyze } from '@/engine';
 import { localIsoDate } from '@/lib/dates';
+import { grouped } from '@/lib/steps-labels';
 
 export default function HomeScreen() {
   const { weighIns, preferences } = useData();
+  const steps = useSteps();
   const insets = useSafeAreaInsets();
   const { goal, trend, unit } = preferences;
   const analysis = analyze(weighIns, goal, trend, localIsoDate());
@@ -24,6 +28,15 @@ export default function HomeScreen() {
     onHistory: weighIns.length > 0 ? () => router.push('/history') : undefined,
     onSettings: () => router.push('/settings'),
   };
+
+  // Only while the Labs option is on.
+  const stepsRow = steps.on
+    ? {
+        label: 'Steps today',
+        value: steps.overview ? grouped(steps.overview.totals.today) : '–',
+        onPress: () => router.push('/steps'),
+      }
+    : undefined;
 
   return (
     <ThemedView style={styles.container}>
@@ -46,6 +59,7 @@ export default function HomeScreen() {
                 The scale jumps around from day to day. Log your weight each morning and the arrow
                 will show where your trend is really heading.
               </ThemedText>
+              {stepsRow && <StatRow {...stepsRow} last />}
             </View>
           </>
         ) : (
@@ -56,6 +70,7 @@ export default function HomeScreen() {
             topInset={insets.top}
             nav={nav}
             hideScaleWeight={preferences.hideScaleWeight}
+            linkRow={stepsRow}
           />
         )}
       </ScrollView>
@@ -85,6 +100,7 @@ const styles = StyleSheet.create({
   empty: {
     padding: Spacing.four,
     maxWidth: MaxContentWidth,
+    gap: Spacing.three,
   },
   actions: {
     alignSelf: 'stretch',

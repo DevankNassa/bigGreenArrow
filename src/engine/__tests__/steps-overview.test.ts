@@ -94,10 +94,14 @@ describe('what it assumes', () => {
     expect(unlogged.basis.steps).toBe(7000);
   });
 
-  it('points out where the last two weeks lead when that is much later than the plan', () => {
+  it('points out where the last four weeks lead when that is much later than the plan', () => {
     const f = ok(input({}, { kcal: () => 2350, steps: () => 4000 }));
     expect(f.basisKind).toBe('plan');
     expect(f.drift?.kind).toBe('levels_off');
+  });
+
+  it('says nothing about one heavy day', () => {
+    expect(ok(input({}, { kcal: (i) => (i === 52 ? 4000 : 2000) })).drift).toBeNull();
   });
 
   it('never uses a plan below the floor', () => {

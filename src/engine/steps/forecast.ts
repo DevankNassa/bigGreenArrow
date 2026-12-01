@@ -104,6 +104,23 @@ export function estimate(model: BurnModel, body: Body, goalKg: number, basis: Ba
   };
 }
 
+/** Whether weight that levels off does so below today's, rather than holding or rising. */
+export function losing(e: { levelOffKg: number }, model: BurnModel): boolean {
+  return e.levelOffKg < model.weightKg - 0.5;
+}
+
+/** Weight `days` after the model's date at `basis`, with the same range as the estimate. */
+export function pathAt(model: BurnModel, body: Body, basis: Basis, days: number): Range {
+  const at = (eff: 0 | 1 | 2, extra = 0) =>
+    weightAfter(model.weightKg, days, basis.kcal[eff], modelLine(model, body, basis.steps, eff, extra));
+  const mid = at(1);
+  return {
+    lo: mid - Math.hypot(mid - at(0), mid - at(1, model.sdKcal)),
+    mid,
+    hi: mid + Math.hypot(at(2) - mid, at(1, -model.sdKcal) - mid),
+  };
+}
+
 /** How many days a one-off `extraKcal` moves the finish (positive is later). Null when the goal isn't reached. */
 export function shiftDays(model: BurnModel, body: Body, goalKg: number, basis: Basis, extraKcal: number): number | null {
   const line = modelLine(model, body, basis.steps);
@@ -116,6 +133,14 @@ export function shiftDays(model: BurnModel, body: Body, goalKg: number, basis: B
 /** The same calories whichever way the walking counts, e.g. for a plan. */
 export function steadyBasis(kcal: number, steps: number): Basis {
   return { kcal: [kcal, kcal, kcal], steps };
+}
+
+/**
+ * A basis at any calories and steps. Calories inferred from the weight slope
+ * depend on how much walking counts, so a point elsewhere on that scale does too.
+ */
+export function basisAt(model: BurnModel, kcal: number, steps: number): Basis {
+  return { kcal: perEff((e) => kcal + model.now.kcal[e] - model.now.kcal[1]), steps };
 }
 
 /** What would reach a goal that is out of reach, in about REACH_MONTHS. Never below `floorKcal`. */

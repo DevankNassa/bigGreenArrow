@@ -1,7 +1,7 @@
 import { dayNumber } from '../daily';
 import type { IsoDate } from '../types';
 import { walkingKcal } from './burn';
-import { KCAL_PER_KG } from './constants';
+import { KCAL_PER_KG, LAST_WEEKS_DAYS } from './constants';
 import { mean, loggedKcal } from './learn';
 import type { ActivityDay } from './types';
 
@@ -84,6 +84,18 @@ export function plates(startKg: number | null, goalKg: number, kilosWalked: numb
   if (startKg === null || startKg <= goalKg) return null;
   const total = Math.max(1, Math.round(startKg - goalKg));
   return { total, filled: Math.min(total, kilosWalked) };
+}
+
+/** Average calories and steps of the last two full weeks; `kcal` null with too few days logged. */
+export function lastTwoWeeks(days: readonly ActivityDay[], today: IsoDate): { kcal: number | null; steps: number | null } {
+  const from = dayNumber(today) - LAST_WEEKS_DAYS;
+  const recent = days.filter((d) => d.date < today && dayNumber(d.date) >= from);
+  const kcal = recent.map(loggedKcal).filter((k): k is number => k !== null);
+  const steps = recent.filter((d) => d.steps !== undefined).map((d) => d.steps!);
+  return {
+    kcal: kcal.length >= MIN_LOGGED_DAYS * 2 ? mean(kcal) : null,
+    steps: steps.length >= MIN_LOGGED_DAYS ? mean(steps) : null,
+  };
 }
 
 /** What a week of real days averaged out to, for the map's trail. */

@@ -13,6 +13,7 @@ import { ThemedView } from '@/components/themed-view';
 import { zoneBands } from '@/components/zone-slider';
 import { MaxContentWidth, Spacing, ToneColors } from '@/constants/theme';
 import { useData } from '@/data/data-context';
+import { useSteps } from '@/data/steps-context';
 import { useTheme } from '@/hooks/use-theme';
 import { shareWeighInsCsv } from '@/lib/export-data';
 import { formatWeight } from '@/lib/weight-input';
@@ -23,6 +24,7 @@ export default function SettingsScreen() {
   const theme = useTheme();
   const { weighIns, preferences, setPreference, deleteAllData } = useData();
   const { goal, trend, unit } = preferences;
+  const steps = useSteps();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
 
@@ -105,6 +107,12 @@ export default function SettingsScreen() {
               Live app icon shows your arrow on the home screen icon. It changes when you open the app. iOS
               shows a short popup each time the icon changes; that’s an iOS rule and can’t be turned off.
             </ThemedText>
+          )}
+
+          {steps.available && (
+            <SettingsGroup title="Labs">
+              <SettingsRow label="Steps to goal" value={steps.on ? 'On' : 'Off'} onPress={() => router.push('/settings/labs')} />
+            </SettingsGroup>
           )}
 
           <SettingsGroup title="Data">

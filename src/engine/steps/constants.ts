@@ -61,8 +61,11 @@ export const DAILY_INTAKE_SD_KCAL = 500;
 /** Food counts as logged when at least this share of the days since the first log has an entry. */
 export const LOGGED_MIN_SHARE = 0.6;
 
-/** "My last 2 weeks". */
-export const NOW_DAYS = 14;
+/** How someone eats and walks now is their last four weeks, so one heavy day doesn't decide it. */
+export const NOW_DAYS = 28;
+
+/** "My last 2 weeks" on the map. */
+export const LAST_WEEKS_DAYS = 14;
 
 /** The shown estimate is learned again at most this often, so it doesn't jump. */
 export const RELEARN_DAYS = 7;

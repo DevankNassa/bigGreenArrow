@@ -47,6 +47,7 @@ export default function RootLayout() {
               <Stack.Screen name="index" />
               <Stack.Screen name="log" options={{ presentation: 'modal' }} />
               <Stack.Screen name="onboarding" options={{ gestureEnabled: false }} />
+              <Stack.Screen name="steps/unlocked" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
               <Stack.Screen name="demo" options={{ headerShown: true, title: 'Demo scenarios' }} />
             </Stack>
           </StepsProvider>

@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -9,12 +9,14 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useData } from '@/data/data-context';
+import { useSteps } from '@/data/steps-context';
 import { SCENARIOS } from '@/demo/scenarios';
+import { stepsScenarios } from '@/demo/steps-scenarios';
 import { DEFAULT_TREND_SETTINGS, analyze } from '@/engine';
 import { useTheme } from '@/hooks/use-theme';
 import { localIsoDate } from '@/lib/dates';
 
-/** Development-only screen for trying every arrow state on sample data. */
+/** Development-only screen for trying every arrow state, and every Steps (Labs) state, on sample data. */
 export default function DemoScreen() {
   const theme = useTheme();
   const { weighIns, addWeighIn, deleteWeighIn, setPreferences } = useData();
@@ -22,6 +24,12 @@ export default function DemoScreen() {
   const [scenarioKey, setScenarioKey] = useState(SCENARIOS[0].key);
   // Remounting the summary replays the entrance and any celebration.
   const [replays, setReplays] = useState(0);
+  const { startDemo } = useSteps();
+  const [steps] = useState(stepsScenarios);
+  const [dark, setDark] = useState(false);
+  // Sample steps end with this screen, so they never mix with the person's own.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- only when leaving
+  useEffect(() => () => startDemo(null), []);
   const scenario = SCENARIOS.find((s) => s.key === scenarioKey)!;
   const analysis = analyze(scenario.weighIns, scenario.goal, DEFAULT_TREND_SETTINGS, localIsoDate());
 
@@ -45,12 +53,43 @@ export default function DemoScreen() {
             </Pressable>
           ))}
         </ScrollView>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chips}
+          style={styles.chipRow}>
+          <Pressable
+            accessibilityRole="switch"
+            accessibilityState={{ checked: dark }}
+            onPress={() => setDark(!dark)}
+            style={[styles.chip, { backgroundColor: dark ? theme.backgroundSelected : theme.backgroundElement }]}>
+            <ThemedText type="smallBold">{dark ? 'Steps: dark' : 'Steps: light'}</ThemedText>
+          </Pressable>
+          {steps.map((s) => (
+            <Pressable
+              key={s.key}
+              accessibilityLabel={`Steps: ${s.label}`}
+              onPress={() => {
+                startDemo({ ...s.demo, scheme: dark ? 'dark' : 'light' });
+                router.push(s.route);
+              }}
+              style={[styles.chip, { backgroundColor: theme.backgroundElement }]}>
+              <ThemedText type="small">{s.label}</ThemedText>
+            </Pressable>
+          ))}
+        </ScrollView>
         <ThemedText type="small" themeColor="textSecondary">
           Demo data · goal: {scenario.goal.type}
         </ThemedText>
 
         <ScrollView style={styles.summary} contentContainerStyle={styles.summaryContent}>
-          <ArrowSummary key={`${scenarioKey}-${replays}`} analysis={analysis} goal={scenario.goal} unit="kg" />
+          <ArrowSummary
+            key={`${scenarioKey}-${replays}`}
+            analysis={analysis}
+            goal={scenario.goal}
+            unit="kg"
+            linkRow={{ label: 'Steps today', value: '6,140', onPress: () => undefined }}
+          />
         </ScrollView>
 
         <Button label="Replay animation" variant="secondary" onPress={() => setReplays((n) => n + 1)} />

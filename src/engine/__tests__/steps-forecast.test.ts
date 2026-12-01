@@ -1,5 +1,6 @@
 import { SAMPLE_KM_PER_STEP, sampleBody, sampleModel } from '../__fixtures__/steps';
 import {
+  basisAt,
   burnLine,
   calorieFloor,
   daysToGoal,
@@ -8,6 +9,7 @@ import {
   kmPerStep,
   levelOffKg,
   modelLine,
+  pathAt,
   reachOptions,
   remaining,
   restingKcal,
@@ -155,6 +157,24 @@ describe('estimate', () => {
 
   it('is reached at the goal', () => {
     expect(estimate({ ...sampleModel, weightKg: 78 }, sampleBody, GOAL, basis)).toEqual({ kind: 'reached' });
+  });
+
+  it('is the same as the path: the middle crosses the goal on the middle day', () => {
+    const model = { ...sampleModel, sdKcal: 60 };
+    const e = estimate(model, sampleBody, GOAL, basis);
+    if (e.kind !== 'reaches') throw new Error(e.kind);
+    expect(pathAt(model, sampleBody, basis, e.days.mid).mid).toBeCloseTo(GOAL, 6);
+    expect(pathAt(model, sampleBody, basis, 0)).toEqual({ lo: 93.2, mid: 93.2, hi: 93.2 });
+    const half = pathAt(model, sampleBody, basis, 180);
+    expect(half.lo).toBeLessThan(half.mid);
+    expect(half.hi).toBeGreaterThan(half.mid);
+  });
+
+  it('keeps inferred calories on one scale across the map', () => {
+    const inferred = { ...sampleModel, logged: false, now: { kcal: [2060, 2020, 1980] as const, steps: 6000 } };
+    expect(basisAt(inferred, 2020, 6000)).toEqual(inferred.now);
+    expect(basisAt(inferred, 1920, 7000)).toEqual({ kcal: [1960, 1920, 1880], steps: 7000 });
+    expect(basisAt(sampleModel, 1900, 7000)).toEqual(steadyBasis(1900, 7000));
   });
 
   it('counts down between weekly recomputes', () => {
