@@ -44,7 +44,7 @@ The engine is the heart of the app. Every rule in it (smoothing, rate, zones, an
 
 ## Privacy
 
-Big Green Arrow has no backend and collects no analytics. Health data is read from Apple Health / Health Connect with your permission, and only leaves your device when you export it yourself. The app reads body weight; if you turn on *Steps to goal* in Labs it also reads steps, walking distance and calories eaten. Those daily numbers are never stored or exported; only the estimate worked out from them is kept on your phone. The code is public so anyone can check this.
+Big Green Arrow has no backend and collects no analytics. Health data is read from Apple Health / Health Connect with your permission, and only leaves your device when you export it yourself. The app reads body weight; if you turn on *Steps to goal* in Labs it also reads steps and walking distance, and calories eaten only if you say you count calories. Those daily numbers are never stored or exported; only the estimate worked out from them is kept on your phone. The code is public so anyone can check this.
 
 ## Disclaimer
 
