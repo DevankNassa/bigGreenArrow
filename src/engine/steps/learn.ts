@@ -60,6 +60,9 @@ export interface LearnInput {
 /** Fewer logged days than this say nothing about how someone eats now. */
 const MIN_RECENT_LOGS = 5;
 
+/** Food logs count only while most of these last days have one, so stopping logging falls back to the weight. */
+const STILL_LOGGING_DAYS = 14;
+
 export type Learned =
   | { status: 'too_little'; weighIns: number; needed: number }
   | { status: 'ok'; model: BurnModel };
@@ -89,7 +92,7 @@ export function learn({ daily, trendKg, days, body, today, planKcal, useIntake }
   const lastDays = past.filter((d) => dayNumber(d.date) >= dayNumber(today) - NOW_DAYS);
   const nowSteps = mean(lastDays.filter((d) => d.steps !== undefined).map((d) => d.steps!));
 
-  const logged = useIntake ? loggedWindow(recent, past) : null;
+  const logged = useIntake && stillLogging(past, today) ? loggedWindow(recent, past) : null;
   const window = logged?.weights ?? recent;
   const first = window[0].date;
   const last = window[window.length - 1].date;
@@ -140,6 +143,13 @@ export function learn({ daily, trendKg, days, body, today, planKcal, useIntake }
       logged: false,
     },
   };
+}
+
+/** Most of the last STILL_LOGGING_DAYS have a whole day of food logged. */
+export function stillLogging(past: readonly ActivityDay[], today: IsoDate): boolean {
+  const from = dayNumber(today) - STILL_LOGGING_DAYS;
+  const logs = past.filter((d) => dayNumber(d.date) >= from && loggedKcal(d) !== null).length;
+  return logs >= LOGGED_MIN_SHARE * STILL_LOGGING_DAYS;
 }
 
 /**

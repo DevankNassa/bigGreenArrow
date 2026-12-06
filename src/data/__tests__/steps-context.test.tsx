@@ -135,7 +135,8 @@ describe('turning it on', () => {
 describe('with Labs on', () => {
   it('reads again when the app comes back', async () => {
     await mount({ on: true, startDate: addDays(today, -2) });
-    expect(mockAdapter.readDays).toHaveBeenCalledWith(addDays(today, -90), today, true);
+    // Calories eaten are left alone until someone says an app logs their food.
+    expect(mockAdapter.readDays).toHaveBeenCalledWith(addDays(today, -90), today, false);
     expect(seen.overview!.totals.steps).toBe(21_000);
 
     mockAdapter.readDays.mockResolvedValue(days(5, { steps: 8000 }));
@@ -143,9 +144,9 @@ describe('with Labs on', () => {
     expect(seen.overview!.totals.steps).toBe(24_000);
   });
 
-  it('reads back to an early start date, and leaves food out when switched off', async () => {
-    await mount({ on: true, startDate: addDays(today, -400), readCalories: false });
-    expect(mockAdapter.readDays).toHaveBeenCalledWith(addDays(today, -400), today, false);
+  it('reads back to an early start date, and reads food for someone who counts calories', async () => {
+    await mount({ on: true, startDate: addDays(today, -400), countsCalories: true });
+    expect(mockAdapter.readDays).toHaveBeenCalledWith(addDays(today, -400), today, true);
   });
 
   it('keeps the last steps and says what went wrong when a read fails', async () => {

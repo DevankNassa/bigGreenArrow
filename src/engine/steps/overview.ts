@@ -11,10 +11,13 @@ import type { ActivityDay, Basis, Body, BurnModel, Sex } from './types';
 export interface StepsSettings {
   /** Steps count from this day. */
   startDate: IsoDate;
+  /** Calories a day, for someone who counts them. Used only while food is logged. */
   caloriePlan?: number;
   stepPlan?: number;
-  /** Whether calories eaten are read from Health. */
-  readCalories: boolean;
+  /** Calories a day less than now (negative is more), for a plan without counting. */
+  foodLess?: number;
+  /** Answered "Yes, an app logs my food". Only then are calories eaten read from Health. */
+  countsCalories?: boolean;
   heightCm?: number;
   birthYear?: number;
   sex?: Sex;
@@ -29,7 +32,7 @@ export interface StoredModel {
 
 /** Changing any of these makes a stored model meaningless, so it is learned again at once. */
 export function modelKey(s: StepsSettings): string {
-  return [s.heightCm, s.birthYear, s.sex, s.readCalories].join('|');
+  return [s.heightCm, s.birthYear, s.sex, s.countsCalories === true].join('|');
 }
 
 /** Whether a stored model may still be shown: under the same settings, and less than a week old. */
@@ -44,7 +47,7 @@ export interface Forecast {
   body: Body;
   model: BurnModel;
   goalKg: number;
-  /** The plan, when there is one and food is logged to check it against; otherwise what is eaten and walked now. */
+  /** The plan when there is one, otherwise what is eaten and walked now. */
   basis: Basis;
   basisKind: 'plan' | 'now';
   /** Counted from `model.date`; see `remaining`. */
@@ -127,14 +130,15 @@ function forecastState(input: OverviewInput): Pick<StepsOverview, 'forecast' | '
   const body = bodyOf(settings, today);
   if (!body) return only({ status: 'no_profile' });
 
+  const counts = settings.countsCalories === true;
   const learned = learn({
     daily: series,
     trendKg: trendKg ?? 0,
     days,
     body,
     today,
-    planKcal: settings.caloriePlan,
-    useIntake: settings.readCalories,
+    planKcal: counts ? settings.caloriePlan : undefined,
+    useIntake: counts,
   });
   if (learned.status === 'too_little') return only(learned);
 
@@ -146,7 +150,7 @@ function forecastState(input: OverviewInput): Pick<StepsOverview, 'forecast' | '
   if (model.weightKg <= goal.targetKg) return only({ status: 'reached' });
 
   const floorKcal = calorieFloor(model.weightKg, body);
-  const followsPlan = model.logged && settings.caloriePlan !== undefined;
+  const followsPlan = hasPlan(settings, model);
   const basis = followsPlan ? planBasis(settings, model, floorKcal) : model.now;
   const result = estimate(model, body, goal.targetKg, basis);
   if (result.kind === 'reached') return only({ status: 'reached' });
@@ -168,9 +172,29 @@ function forecastState(input: OverviewInput): Pick<StepsOverview, 'forecast' | '
   };
 }
 
-/** The plan as a forecast basis. A plan can't sit below the floor; without a steps plan, steps stay as they are now. */
-export function planBasis(s: Pick<StepsSettings, 'caloriePlan' | 'stepPlan'>, model: BurnModel, floorKcal: number): Basis {
-  return basisAt(model, Math.max(s.caloriePlan ?? model.now.kcal[1], floorKcal), s.stepPlan ?? model.now.steps);
+type PlanSettings = Pick<StepsSettings, 'caloriePlan' | 'stepPlan' | 'foodLess' | 'countsCalories'>;
+
+/** A calorie plan counts only while food is logged; otherwise food is planned against what is eaten now. */
+export function followsCaloriePlan(s: PlanSettings, model: BurnModel): boolean {
+  return s.countsCalories === true && model.logged && s.caloriePlan !== undefined;
+}
+
+/** Whether any of the plan differs from carrying on as now. */
+export function hasPlan(s: PlanSettings, model: BurnModel): boolean {
+  return s.stepPlan !== undefined || followsCaloriePlan(s, model) || (s.foodLess ?? 0) !== 0;
+}
+
+/**
+ * The plan as a forecast basis. Without a steps plan, steps stay as they are
+ * now. Food is the calorie plan while it is logged, otherwise what is eaten now
+ * less `foodLess`. A plan never goes below the floor, though eating that little
+ * already is left as it is.
+ */
+export function planBasis(s: PlanSettings, model: BurnModel, floorKcal: number): Basis {
+  const steps = s.stepPlan ?? model.now.steps;
+  const now = model.now.kcal[1];
+  const planned = followsCaloriePlan(s, model) ? s.caloriePlan! : now - (s.foodLess ?? 0);
+  return basisAt(model, Math.max(planned, Math.min(floorKcal, now)), steps);
 }
 
 function drift(plan: Estimate, now: Estimate): Estimate | null {

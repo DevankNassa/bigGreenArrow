@@ -6,6 +6,7 @@ import {
   learn,
   loggedKcal,
   slopeSdKcal,
+  stillLogging,
   type BurnModel,
   type LearnInput,
 } from '../steps';
@@ -125,7 +126,7 @@ describe('with food logged', () => {
     expect(loggedKcal({ date: TODAY, kcal: 800 })).toBe(800);
 
     const { series, days } = simulate({ start: addDays(TODAY, -56), days: 56, fromKg: 94, kcal: () => 2000, steps: () => 7000 });
-    const patchy = days.map((d, i) => (i % 4 === 1 ? { ...d, kcal: undefined } : i % 4 === 2 && i > 40 ? { ...d, kcal: 300 } : d));
+    const patchy = days.map((d, i) => (i % 4 === 1 ? { ...d, kcal: undefined } : i % 4 === 2 && i > 28 && i < 42 ? { ...d, kcal: 300 } : d));
     const input = { daily: series, trendKg: 93, body: sampleBody, today: TODAY, useIntake: true };
     const m = model(learn({ ...input, days: patchy }));
     expect(m.now.kcal[1]).toBeCloseTo(2000);
@@ -170,6 +171,22 @@ describe('without food logged', () => {
     const input = { daily: series, trendKg: 92, body: sampleBody, today: TODAY };
     expect(model(learn({ ...input, days: few, useIntake: true })).logged).toBe(false);
     expect(model(learn({ ...input, days, useIntake: false })).logged).toBe(false);
+  });
+
+  it('falls back to the weight once logging stops, even after weeks of logs', () => {
+    const { series, days } = simulate({ start: addDays(TODAY, -56), days: 56, fromKg: 94, kcal: () => 2000, steps: () => 7000 });
+    const input = { daily: series, trendKg: 92, body: sampleBody, today: TODAY, useIntake: true };
+    // Logged for six weeks, then nothing for the last two.
+    const stopped = days.map((d, i) => (i < 42 ? d : { ...d, kcal: undefined }));
+    // Or only a meal here and there lately, which would read as eating far too little.
+    const patchy = days.map((d, i) => (i < 42 ? d : { ...d, kcal: i % 4 === 0 ? 900 : undefined }));
+    for (const logs of [stopped, patchy]) {
+      const m = model(learn({ ...input, days: logs }));
+      expect(m.logged).toBe(false);
+      expect(Math.abs(m.now.kcal[1] - 2000)).toBeLessThan(40);
+    }
+    expect(stillLogging(days.slice(0, 55), TODAY)).toBe(true);
+    expect(stillLogging(stopped.slice(0, 55), TODAY)).toBe(false);
   });
 
   it('infers one week for the trail from the weeks around it', () => {

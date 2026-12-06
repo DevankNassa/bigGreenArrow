@@ -118,9 +118,9 @@ export default function LabsScreen() {
                 />
               )}
               <SettingsSwitch
-                label="Calories from Health"
-                value={prefs.readCalories}
-                onChange={(readCalories) => set({ readCalories })}
+                label="I count calories"
+                value={prefs.countsCalories === true}
+                onChange={(countsCalories) => set({ countsCalories })}
               />
             </SettingsGroup>
             <ThemedText type="small" themeColor="textSecondary">

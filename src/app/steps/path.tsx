@@ -122,7 +122,7 @@ function Fuel({ forecast }: { forecast: Forecast }) {
     return (
       <View style={styles.fuel}>
         <GroupTitle>Fuel, last 14 days</GroupTitle>
-        {prefs.readCalories ? (
+        {prefs.countsCalories ? (
           <Body small>
             No calories in Apple Health for these days. If a food app writes them there, allow Big Green Arrow to
             read Dietary Energy in the Health app under Sharing → Apps.

@@ -14,7 +14,7 @@ const settings: StepsSettings = {
   startDate: addDays(TODAY, -30),
   caloriePlan: 2000,
   stepPlan: 7000,
-  readCalories: true,
+  countsCalories: true,
   heightCm: sampleBody.heightCm,
   birthYear: 2026 - sampleBody.ageYears,
   sex: sampleBody.sex,
@@ -87,11 +87,45 @@ describe('what it assumes', () => {
     expect(f.drift).toBeNull();
   });
 
-  it('is what is eaten and walked now without a plan, or without logs', () => {
-    expect(ok(input({ settings: { ...settings, caloriePlan: undefined } })).basisKind).toBe('now');
-    const unlogged = ok(input({ settings: { ...settings, readCalories: false } }));
-    expect(unlogged.basisKind).toBe('now');
-    expect(unlogged.basis.steps).toBe(7000);
+  it('is what is eaten and walked now without a plan', () => {
+    const f = ok(input({ settings: { ...settings, caloriePlan: undefined, stepPlan: undefined } }));
+    expect(f.basisKind).toBe('now');
+    expect(f.basis).toBe(f.model.now);
+  });
+
+  it('plans steps, and food against what is eaten now, without counting calories', () => {
+    const notCounting = { ...settings, countsCalories: false };
+    const asNow = ok(input({ settings: notCounting }));
+    expect(asNow.model.logged).toBe(false);
+    // The steps plan holds; the calorie plan isn't used, since nothing checks it.
+    expect(asNow.basisKind).toBe('plan');
+    expect(asNow.basis.steps).toBe(7000);
+    expect(asNow.basis.kcal).toEqual(asNow.model.now.kcal);
+
+    const less = ok(input({ settings: { ...notCounting, foodLess: 100 } }));
+    expect(less.basis.kcal[1]).toBeCloseTo(less.model.now.kcal[1] - 100);
+    const days = (f: Forecast) => (f.estimate.kind === 'reaches' ? f.estimate.days.mid : Infinity);
+    expect(days(less)).toBeLessThan(days(asNow));
+
+    const tooMuch = ok(input({ settings: { ...notCounting, foodLess: 2000 } }));
+    expect(tooMuch.basis.kcal[1]).toBe(tooMuch.floorKcal);
+  });
+
+  it('stops trusting the calorie plan once logging stops', () => {
+    const stopped = input({ settings: { ...settings, caloriePlan: 1600 } });
+    const days = stopped.days.map((d, i) => (i < 40 ? d : { ...d, kcal: undefined }));
+    const f = ok({ ...stopped, days });
+    expect(f.model.logged).toBe(false);
+    expect(f.basis.kcal[1]).toBeCloseTo(f.model.now.kcal[1]);
+    expect(f.basis.steps).toBe(7000);
+  });
+
+  it('works with no food data at all', () => {
+    const i = input({ settings: { ...settings, countsCalories: undefined, caloriePlan: undefined } });
+    const f = ok({ ...i, days: i.days.map(({ kcal: _k, ...d }) => d) });
+    expect(f.model.logged).toBe(false);
+    expect(f.estimate.kind).toBe('reaches');
+    expect(Math.abs(f.model.now.kcal[1] - 2000)).toBeLessThan(40);
   });
 
   it('points out where the last four weeks lead when that is much later than the plan', () => {

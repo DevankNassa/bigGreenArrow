@@ -127,7 +127,7 @@ describe('nested preference defaults', () => {
     await store('labs', { steps: { on: true, heightCm: 180 } });
     const prefs = await getPreferences(db);
     expect(prefs.health).toEqual({ read: true, writeBack: true });
-    expect(prefs.labs.steps).toEqual({ on: true, heightCm: 180, view: 'number', celebrated: [], readCalories: true });
+    expect(prefs.labs.steps).toEqual({ on: true, heightCm: 180, view: 'number', celebrated: [] });
   });
 
   it('has Labs off by default, also for someone who stored other preferences', async () => {

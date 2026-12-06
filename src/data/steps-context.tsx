@@ -81,7 +81,8 @@ export function StepsProvider({ children }: { children: ReactNode }) {
   const startDate = stored.startDate ?? today;
   const oldest = addDays(today, -READ_BACK_DAYS);
   const from = startDate < oldest ? startDate : oldest;
-  const { readCalories } = stored;
+  // Calories eaten are read only from someone who said an app logs their food.
+  const readCalories = stored.countsCalories === true;
 
   useEffect(() => {
     if (!readingHealth) return;

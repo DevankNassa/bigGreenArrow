@@ -91,6 +91,7 @@ const base = (): StepsPreferences => ({
   ...DEFAULT_PREFERENCES.labs.steps,
   on: true,
   startDate: addDays(localIsoDate(), -34),
+  countsCalories: true,
   caloriePlan: 2000,
   stepPlan: 7000,
   heightCm: BODY.heightCm,

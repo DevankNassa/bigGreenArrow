@@ -36,6 +36,10 @@ export interface StepsPreferences extends Omit<StepsSettings, 'startDate'> {
   model?: StoredModel;
   /** Chosen under "Why it moved": some more steps a day for a while. Never changes the food plan. */
   walkIn?: { from: IsoDate; days: number };
+  /** The setup (intro, about you, calories, Health, daily steps) has been finished once. */
+  setUp?: boolean;
+  /** "Not now" on the Home invite: it never shows again. */
+  inviteDismissed?: boolean;
 }
 
 /** Settings → Labs: optional, off until the user turns one on. */
@@ -72,7 +76,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   liveAppIcon: false,
   hideScaleWeight: false,
   health: { read: false, writeBack: true },
-  labs: { steps: { on: false, view: 'number', celebrated: [], readCalories: true } },
+  labs: { steps: { on: false, view: 'number', celebrated: [] } },
 };
 
 type Key = keyof Preferences;
