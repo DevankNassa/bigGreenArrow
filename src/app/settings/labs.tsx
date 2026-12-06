@@ -1,4 +1,4 @@
-import { Redirect } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 
@@ -21,9 +21,20 @@ import {
 } from '@/engine/steps';
 import { useTheme } from '@/hooks/use-theme';
 import { addDays } from '@/lib/dates';
-import { grouped, shortDate } from '@/lib/steps-labels';
+import { foodShort, grouped, shortDate } from '@/lib/steps-labels';
 
-type Field = 'calories' | 'steps' | 'height' | 'birthYear' | 'sex' | 'country' | 'start';
+type Field = 'calories' | 'steps' | 'counts' | 'food' | 'height' | 'birthYear' | 'sex' | 'country' | 'start';
+
+const COUNT_OPTIONS = [
+  { value: 'no', label: 'No, I just eat' },
+  { value: 'yes', label: 'Yes, I log food' },
+] as const;
+
+/** As now, 100 less, 200 less, and whatever was chosen on the map. */
+function foodOptions(current: number) {
+  const values = [...new Set([0, 100, 200, current])].sort((a, b) => a - b);
+  return values.map((value) => ({ value, label: foodShort(value) }));
+}
 
 const SEX_OPTIONS = [
   { value: 'none', label: 'Not set' },
@@ -52,6 +63,7 @@ export default function LabsScreen() {
   const floor = body && kg !== undefined ? calorieFloor(kg, body) : CALORIE_FLOOR_KCAL[prefs.sex ?? 'male'];
   const year = Number(today.slice(0, 4));
 
+  const counts = prefs.countsCalories === true;
   const toggle = (field: Field) => setOpen(open === field ? null : field);
   const save = (patch: Parameters<typeof set>[0]) => {
     setOpen(null);
@@ -73,13 +85,15 @@ export default function LabsScreen() {
             onChange={async (next) => {
               if (busy) return;
               setBusy(true);
-              await (next ? turnOn() : turnOff());
+              // The first time, the setup asks what it needs and then asks Health.
+              if (next && !prefs.setUp) router.push('/steps/setup');
+              else await (next ? turnOn() : turnOff());
               setBusy(false);
             }}
           />
         </SettingsGroup>
         <ThemedText type="small" themeColor="textSecondary">
-          Reads your steps, walking distance and calories eaten from Apple Health. Nothing leaves the phone.
+          {`Reads your steps and walking distance from Apple Health${counts ? ', and calories eaten' : ''}. Nothing leaves the phone.`}
         </ThemedText>
         {error && <ThemedText type="small" style={styles.error}>{`Apple Health: ${error}`}</ThemedText>}
       </View>
@@ -89,23 +103,8 @@ export default function LabsScreen() {
           <View style={styles.section}>
             <SettingsGroup title="Your plan">
               <SettingsRow
-                label="Calorie plan a day"
-                value={prefs.caloriePlan === undefined ? 'Not set' : grouped(prefs.caloriePlan)}
-                onPress={() => toggle('calories')}
-              />
-              {open === 'calories' && (
-                <NumberEditor
-                  label="Calories a day"
-                  initial={prefs.caloriePlan}
-                  min={floor}
-                  max={5000}
-                  tooLow={`The lowest plan here is ${grouped(floor)} calories. Talk to a doctor before going lower.`}
-                  onSave={(caloriePlan) => save({ caloriePlan })}
-                />
-              )}
-              <SettingsRow
-                label="Steps plan a day"
-                value={prefs.stepPlan === undefined ? 'Not set' : grouped(prefs.stepPlan)}
+                label="Steps a day"
+                value={prefs.stepPlan === undefined ? 'As now' : grouped(prefs.stepPlan)}
                 onPress={() => toggle('steps')}
               />
               {open === 'steps' && (
@@ -117,14 +116,60 @@ export default function LabsScreen() {
                   onSave={(stepPlan) => save({ stepPlan })}
                 />
               )}
-              <SettingsSwitch
-                label="I count calories"
-                value={prefs.countsCalories === true}
-                onChange={(countsCalories) => set({ countsCalories })}
-              />
+              <SettingsRow label="Count calories" value={counts ? 'Yes, an app logs my food' : 'No, I just eat'} onPress={() => toggle('counts')} />
+              {open === 'counts' && (
+                <Editor>
+                  <Segmented
+                    options={COUNT_OPTIONS}
+                    value={counts ? 'yes' : 'no'}
+                    onChange={(v) => {
+                      setOpen(null);
+                      set({ countsCalories: v === 'yes' });
+                      // Calories eaten need their own Health permission.
+                      if (v === 'yes') turnOn(true);
+                    }}
+                    accessibilityLabel="Count calories"
+                  />
+                </Editor>
+              )}
+              {counts ? (
+                <>
+                  <SettingsRow
+                    label="Calorie plan a day"
+                    value={prefs.caloriePlan === undefined ? 'Not set' : grouped(prefs.caloriePlan)}
+                    onPress={() => toggle('calories')}
+                  />
+                  {open === 'calories' && (
+                    <NumberEditor
+                      label="Calories a day"
+                      initial={prefs.caloriePlan}
+                      min={floor}
+                      max={5000}
+                      tooLow={`The lowest plan here is ${grouped(floor)} calories. Talk to a doctor before going lower.`}
+                      onSave={(caloriePlan) => save({ caloriePlan })}
+                    />
+                  )}
+                </>
+              ) : (
+                <>
+                  <SettingsRow label="Food" value={foodShort(prefs.foodLess ?? 0)} onPress={() => toggle('food')} />
+                  {open === 'food' && (
+                    <Editor>
+                      <Segmented
+                        options={foodOptions(prefs.foodLess ?? 0)}
+                        value={prefs.foodLess ?? 0}
+                        onChange={(foodLess) => save({ foodLess })}
+                        accessibilityLabel="Food a day"
+                      />
+                    </Editor>
+                  )}
+                </>
+              )}
             </SettingsGroup>
             <ThemedText type="small" themeColor="textSecondary">
-              Food is never logged here. With calories off, the estimate works out what you eat from your weight.
+              {counts
+                ? 'Calories eaten are read from Apple Health. If the logs stop, the estimate reads what you eat from your weigh-ins instead.'
+                : 'Nothing to log. What you eat is read from your weigh-ins, and food is planned against that: 100 less is about a spoon of oil a day.'}
             </ThemedText>
           </View>
 
@@ -187,12 +232,12 @@ export default function LabsScreen() {
               )}
             </SettingsGroup>
             <ThemedText type="small" themeColor="textSecondary">
-              Height, year and sex are used only for the calorie estimate. Your country is for one Planet distance.
+              Height, year and sex are used only for the burn estimate. Your country is for one Planet distance.
             </ThemedText>
           </View>
 
           <View style={styles.section}>
-            <SettingsGroup title="Counting">
+            <SettingsGroup title="More">
               <SettingsRow label="Count steps from" value={shortDate(startDate)} onPress={() => toggle('start')} />
               {open === 'start' && (
                 <Editor>
@@ -214,10 +259,11 @@ export default function LabsScreen() {
                   </ThemedText>
                 </Editor>
               )}
-              <SettingsRow label="Permissions" hint="Opens Apple Health" onPress={openHealthSettings} />
+              <SettingsRow label="Apple Health access" hint="Opens Apple Health" onPress={openHealthSettings} />
+              <SettingsRow label="Run setup again" onPress={() => router.push('/steps/setup')} />
             </SettingsGroup>
             <ThemedText type="small" themeColor="textSecondary">
-              The estimate is a rough guide, not medical advice.
+              A rough guide, not medical advice.
             </ThemedText>
           </View>
         </>

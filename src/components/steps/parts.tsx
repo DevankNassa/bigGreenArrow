@@ -40,6 +40,8 @@ export function HeroPage({
   title,
   hero,
   actions,
+  footer,
+  back = true,
   scrollEnabled = true,
   children,
 }: {
@@ -48,6 +50,10 @@ export function HeroPage({
   title?: string;
   hero: ReactNode;
   actions?: ReactNode;
+  /** Under the actions, full width, e.g. the tab bar. */
+  footer?: ReactNode;
+  /** A back button beside the title; off for a screen reached from the tab bar. */
+  back?: boolean;
   scrollEnabled?: boolean;
   children: ReactNode;
 }) {
@@ -58,7 +64,7 @@ export function HeroPage({
         <View style={[styles.hero, { backgroundColor: color, paddingTop: insets.top + 12 }]}>
           <View style={styles.column}>
             <View style={styles.heroTop}>
-              <HeroButton label="Back" />
+              {back && <HeroButton label="Back" />}
               {title && (
                 <Text accessibilityRole="header" style={[styles.kicker, styles.heroTitle]}>
                   {title}
@@ -71,10 +77,11 @@ export function HeroPage({
         <View style={[styles.paper, styles.column]}>{children}</View>
       </ScrollView>
       {actions && (
-        <SafeAreaView edges={['bottom']} style={styles.actions}>
+        <SafeAreaView edges={footer ? [] : ['bottom']} style={styles.actions}>
           <View style={[styles.actionRow, styles.column]}>{actions}</View>
         </SafeAreaView>
       )}
+      {footer}
     </ThemedView>
   );
 }

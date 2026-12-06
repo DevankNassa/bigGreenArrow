@@ -34,8 +34,6 @@ export interface StepsPreferences extends Omit<StepsSettings, 'startDate'> {
   celebrated: string[];
   /** The learned estimate, kept for a week at a time. */
   model?: StoredModel;
-  /** Chosen under "Why it moved": some more steps a day for a while. Never changes the food plan. */
-  walkIn?: { from: IsoDate; days: number };
   /** The setup (intro, about you, calories, Health, daily steps) has been finished once. */
   setUp?: boolean;
   /** "Not now" on the Home invite: it never shows again. */

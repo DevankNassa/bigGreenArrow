@@ -1,25 +1,16 @@
 import { Redirect, router, useIsFocused, type Href } from 'expo-router';
 import { useEffect } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/button';
-import {
-  Body,
-  HeroBar,
-  HeroLine,
-  HeroNumber,
-  HeroPage,
-  Kicker,
-  Lead,
-  Plate,
-  StatRow,
-} from '@/components/steps/parts';
-import { HeroColors } from '@/constants/theme';
+import { Body, HeroBar, HeroLine, HeroNumber, HeroPage, Kicker, Lead, StatRow } from '@/components/steps/parts';
+import { StepsTabBar } from '@/components/steps/tab-bar';
+import { HeroColors, Type } from '@/constants/theme';
 import { useSteps } from '@/data/steps-context';
-import { dayNumber } from '@/engine';
-import { achievementStates, losing, planBasis, remaining, type Forecast, type StepsOverview } from '@/engine/steps';
+import { achievementStates, losing, type Forecast, type StepsOverview } from '@/engine/steps';
 import { useTheme } from '@/hooks/use-theme';
-import { aboutSteps, aboutWeight, grouped, moreWeighIns, stepsLeft, timeLeft } from '@/lib/steps-labels';
+import { aboutWeight, grouped, moreWeighIns, walkTime, weekShift } from '@/lib/steps-labels';
+import { dailyGoal, describePoint, finishMonth, lastWeek, nowPoint, planPoint, talksCalories } from '@/lib/steps-plan';
 import { pendingUnlocks } from '@/lib/unlocks';
 
 /** Past this, the estimate still says it is rough. */
@@ -27,7 +18,7 @@ const ROUGH_SD_KCAL = 100;
 
 const UNLOCK_DELAY_MS = 600;
 
-/** The total walked, as a number or as plates, and the way to the goal (SPEC §18). */
+/** Today's steps against the daily goal, then the month the goal weight is reached (SPEC §18). */
 export default function StepsScreen() {
   const theme = useTheme();
   const { on, overview, prefs, demo, error, loading, refresh, openHealthSettings } = useSteps();
@@ -43,40 +34,42 @@ export default function StepsScreen() {
   }, [focused, unlocks]);
 
   if (!on) return <Redirect href="/" />;
+  const tabs = <StepsTabBar current="steps" />;
 
   if (!overview) {
     return (
       <HeroPage
+        back={false}
         color={theme.heroBlock}
         hero={
           <>
-            <Kicker>Steps walked</Kicker>
+            <Kicker>Today</Kicker>
             <HeroNumber value="–" label="Steps are loading" />
           </>
         }
-        actions={error ? <Wide label="Try again" onPress={refresh} /> : undefined}>
+        actions={error ? <Wide label="Try again" onPress={() => refresh()} /> : undefined}
+        footer={tabs}>
         <Body>{error ? `Couldn't read your steps: ${error}` : loading ? 'Reading your steps…' : ''}</Body>
       </HeroPage>
     );
   }
 
   const { totals, forecast } = overview;
-  const states = achievementStates(totals, prefs.country, celebrated);
-  const done = states.filter((s) => s.done).length;
-  const achievementsLabel = `Achievements ${done} / ${states.length}`;
 
   // iOS never says a read was denied: no steps at all looks just like that.
   if (!totals.any) {
     return (
       <HeroPage
+        back={false}
         color={HeroColors.gray.block}
         hero={
           <>
-            <Kicker>Steps walked</Kicker>
+            <Kicker>Today</Kicker>
             <HeroNumber value="0" />
           </>
         }
-        actions={<Wide label="Open Health" onPress={openHealthSettings} />}>
+        actions={<Wide label="Open Health" onPress={openHealthSettings} />}
+        footer={tabs}>
         <View style={styles.message}>
           <Lead>No steps yet, check permissions</Lead>
           <Body>
@@ -88,234 +81,226 @@ export default function StepsScreen() {
     );
   }
 
-  const walkedOff = totals.kcal === null ? null : `${grouped(totals.kcal)} calories walked off`;
-
-  if (forecast.status === 'too_little') {
-    return (
-      <HeroPage
-        color={HeroColors.gray.block}
-        hero={
-          <>
-            <Kicker>Steps walked</Kicker>
-            <HeroNumber value={grouped(totals.steps)} label={`${grouped(totals.steps)} steps walked`} />
-            {walkedOff && <HeroLine>{walkedOff}</HeroLine>}
-          </>
-        }
-        actions={<Wide label="+ Log weight" onPress={() => router.push('/log')} />}>
-        <View style={styles.message}>
-          <Lead>Learning how you burn</Lead>
-          <Body>
-            {moreWeighIns(forecast.needed - forecast.weighIns)} and the estimate starts. It is rough at first and
-            gets steadier over about eight weeks.
-          </Body>
-        </View>
-        <StatRow label="Weigh-ins" value={`${forecast.weighIns} of ${forecast.needed}`} />
-        <StatRow label="Today" value={`${grouped(totals.today)} steps`} />
-        <StatRow
-          label="Achievements"
-          value={`${done} / ${states.length}`}
-          last
-          onPress={() => router.push('/steps/achievements')}
-        />
-      </HeroPage>
-    );
-  }
-
-  const showPlates = prefs.view === 'plates' && overview.plates !== null;
+  const model = forecast.status === 'ok' ? forecast.model : null;
+  const goalSteps = dailyGoal(prefs, model);
+  const togo = goalSteps === null ? 0 : goalSteps - totals.today;
   return (
     <HeroPage
+      back={false}
       color={theme.heroBlock}
-      hero={showPlates ? <PlatesHero overview={overview} /> : <NumberHero overview={overview} walkedOff={walkedOff} />}
-      actions={
+      footer={tabs}
+      hero={
         <>
-          {overview.plates && <ViewSwitch plates={showPlates} />}
-          <View style={styles.wideAction}>
-            <Button label={achievementsLabel} onPress={() => router.push('/steps/achievements')} />
-          </View>
+          <Kicker>Today</Kicker>
+          <HeroNumber
+            value={grouped(totals.today)}
+            unit={goalSteps === null ? '' : `/ ${grouped(goalSteps)}`}
+            label={`${grouped(totals.today)} steps today${goalSteps === null ? '' : ` of ${grouped(goalSteps)}`}`}
+          />
+          {goalSteps !== null && (
+            <HeroBar
+              fraction={totals.today / goalSteps}
+              label={`${Math.round((totals.today / goalSteps) * 100)} percent of today’s goal`}
+            />
+          )}
+          <HeroLine soft>
+            {goalSteps === null
+              ? `${grouped(totals.week)} this week`
+              : togo > 0
+                ? `${grouped(togo)} to go, ${walkTime(togo)} of walking`
+                : `Done for today${togo < 0 ? `, ${grouped(-togo)} over` : ''}. Every extra step still counts.`}
+          </HeroLine>
         </>
       }>
-      {showPlates && <PlateGrid overview={overview} />}
-      <StatRow label="Today" value={grouped(totals.today)} ruled={showPlates} />
-      <StatRow label="This week" value={grouped(totals.week)} />
-      <ForecastRows overview={overview} />
+      <CalorieQuestion />
+      <Goal overview={overview} />
+      <View style={styles.rows}>
+        {forecast.status === 'ok' && <WeekRow forecast={forecast} />}
+        {forecast.status === 'ok' && <StatRow label="Time map" onPress={() => router.push('/steps/map')} />}
+        <StatRow label="Walked so far" value={grouped(totals.steps)} onPress={() => router.push('/steps/walked')} />
+        <Achievements overview={overview} />
+      </View>
+      {model && model.sdKcal > ROUGH_SD_KCAL && (
+        <Body small>Rough for now. It gets steadier over about eight weeks of weigh-ins.</Body>
+      )}
     </HeroPage>
   );
 }
 
 function Wide({ label, onPress }: { label: string; onPress: () => void }) {
   return (
-    <View style={styles.wideAction}>
+    <View style={styles.wide}>
       <Button label={label} onPress={onPress} />
     </View>
   );
 }
 
-function ViewSwitch({ plates }: { plates: boolean }) {
-  const { set } = useSteps();
+/** For someone who had Steps before the setup asked: one tap to say whether they count calories. */
+function CalorieQuestion() {
+  const theme = useTheme();
+  const { prefs, set } = useSteps();
+  if (prefs.setUp || prefs.countsCalories !== undefined) return null;
   return (
-    <View style={styles.switch}>
-      <Button
-        variant="outline"
-        label={plates ? 'Number' : 'Plates'}
-        accessibilityHint={plates ? 'Shows the total as one number' : 'Shows a plate for every kilo'}
-        onPress={() => set({ view: plates ? 'number' : 'plates' })}
-      />
-    </View>
-  );
-}
-
-function NumberHero({ overview, walkedOff }: { overview: StepsOverview; walkedOff: string | null }) {
-  const { totals, forecast } = overview;
-  const left = forecast.status === 'ok' && forecast.estimate.kind === 'reaches' ? stepsRemaining(forecast) : null;
-  return (
-    <>
-      <Kicker>Steps walked</Kicker>
-      <HeroNumber value={grouped(totals.steps)} label={`${grouped(totals.steps)} steps walked`} />
-      {walkedOff && <HeroLine>{walkedOff}</HeroLine>}
-      {left && forecast.status === 'ok' && (
-        <>
-          <HeroBar
-            fraction={totals.steps / (totals.steps + left.mid)}
-            label={`${grouped(totals.steps)} of about ${aboutSteps(totals.steps + left.mid)} steps to your goal`}
-          />
-          <HeroLine soft>
-            of about {aboutSteps(totals.steps + left.mid)} to your goal, {assumes(forecast)}
-          </HeroLine>
-        </>
-      )}
-    </>
-  );
-}
-
-/** What the estimate takes for granted, so a range is never read as a promise. */
-function assumes({ basis, basisKind }: Forecast): string {
-  const what = `${grouped(Math.round(basis.kcal[1] / 10) * 10)} calories and ${grouped(Math.round(basis.steps / 100) * 100)} steps a day`;
-  return basisKind === 'plan' ? `at your plan of ${what}` : `at the ${what} you do now`;
-}
-
-function PlatesHero({ overview }: { overview: StepsOverview }) {
-  const { totals, plates } = overview;
-  if (!plates) return null;
-  const filled = plates.filled.toFixed(1);
-  return (
-    <>
-      <Kicker>Kilos walked off</Kicker>
-      <HeroNumber value={filled} unit={`/ ${plates.total}`} label={`${filled} of ${plates.total} kilos walked off`} />
-      <HeroLine>
-        {grouped(totals.steps)} steps{totals.kcal === null ? '' : ` · ${grouped(totals.kcal)} calories`}
-      </HeroLine>
-    </>
-  );
-}
-
-function PlateGrid({ overview }: { overview: StepsOverview }) {
-  const { plates } = overview;
-  if (!plates) return null;
-  const full = Math.floor(plates.filled);
-  const part = plates.filled - full;
-  return (
-    <View style={styles.plates}>
-      <View
-        accessible
-        accessibilityRole="image"
-        accessibilityLabel={`${full} of ${plates.total} kilo plates full${part > 0 ? `, the next ${Math.round(part * 100)} percent` : ''}`}
-        style={styles.grid}>
-        {Array.from({ length: plates.total }, (_, i) => (
-          <View key={i} style={styles.plate}>
-            <Plate size="100%" look={i < full ? 'full' : i === full && part > 0 ? 'part' : 'off'} />
-          </View>
-        ))}
+    <View style={[styles.question, { backgroundColor: theme.backgroundElement }]}>
+      <Text accessibilityRole="header" style={[styles.questionTitle, { color: theme.text }]}>
+        Do you count calories?
+      </Text>
+      <Text style={[styles.questionBody, { color: theme.textSecondary }]}>
+        If not, Steps reads what you eat from your weigh-ins and never shows a calorie number.
+      </Text>
+      <View style={styles.questionRow}>
+        <View style={styles.flex}>
+          <Button label="No, I just eat" onPress={() => set({ countsCalories: false })} />
+        </View>
+        <View style={styles.flex}>
+          <Button variant="outline" label="Yes, I do" onPress={() => set({ countsCalories: true })} />
+        </View>
       </View>
-      <Body small>One plate is one kilo of walking energy, 7,700 calories.</Body>
     </View>
   );
 }
 
-function stepsRemaining(f: Forecast) {
-  if (f.estimate.kind !== 'reaches') return null;
-  const days = remaining(f.estimate.days, f.elapsedDays);
-  return { lo: days.lo * f.basis.steps, mid: days.mid * f.basis.steps, hi: days.hi * f.basis.steps };
-}
-
-/** Where the goal stands, and the rows that open the map, the path and why it moved. */
-function ForecastRows({ overview }: { overview: StepsOverview }) {
-  const { unit, goal, prefs, today } = useSteps();
+/** The month the goal weight is reached, or what stands in its way. */
+function Goal({ overview }: { overview: StepsOverview }) {
+  const theme = useTheme();
+  const { unit, goal, prefs } = useSteps();
   const { forecast } = overview;
+  const goalText = goal.targetKg === undefined ? 'your goal' : aboutWeight(goal.targetKg, unit);
   const go = (href: Href) => () => router.push(href);
 
   switch (forecast.status) {
-    case 'too_little':
-      return null;
+    case 'too_little': {
+      const left = forecast.needed - forecast.weighIns;
+      return (
+        <View style={styles.goal}>
+          <Text style={[styles.kicker, { color: theme.text }]}>{`The month you reach ${goalText} shows in`}</Text>
+          <Text accessibilityRole="header" style={[styles.big, { color: theme.text }]}>
+            {moreWeighIns(left).toUpperCase()}
+          </Text>
+          <View
+            accessible
+            accessibilityLabel={`${forecast.weighIns} of ${forecast.needed} weigh-ins`}
+            style={styles.dots}>
+            {Array.from({ length: forecast.needed }, (_, i) => (
+              <View
+                key={i}
+                style={[styles.dot, { borderColor: theme.text, backgroundColor: i < forecast.weighIns ? theme.accent : 'transparent' }]}
+              />
+            ))}
+          </View>
+          <Body small>Weigh in most mornings. It starts rough and gets steadier over about eight weeks.</Body>
+          <Button label="+ Log weight" onPress={go('/log')} />
+        </View>
+      );
+    }
     case 'no_goal':
       return goal.type === 'lose' ? (
-        <StatRow label="Goal weight" value="Not set" onPress={go('/settings/goal')} hint="Set one to see how far it is" />
+        <StatRow label="Goal weight" value="Not set" onPress={go('/settings/goal')} hint="Set one to see when you reach it" last />
       ) : null;
     case 'no_profile':
       return (
-        <>
-          <StatRow label="Estimate" value="Set it up" onPress={go('/settings/labs')} />
-          <Body small>Add your height, birth year and sex to see how far your goal is. They are used for nothing else.</Body>
-        </>
+        <View style={styles.goal}>
+          <Body>Add your height, year born and sex to see the month you reach your goal.</Body>
+          <Button label="Finish setting up" onPress={go('/steps/setup')} />
+        </View>
       );
     case 'no_steps':
       return <Body small>A few days of steps and the estimate starts.</Body>;
     case 'reached':
-      return <StatRow label="Left to goal" value="You’re there" />;
+      return (
+        <View style={styles.goal}>
+          <Text style={[styles.kicker, { color: theme.text }]}>{`Your goal · ${goalText}`}</Text>
+          <Text accessibilityRole="header" style={[styles.big, { color: theme.text }]}>
+            YOU’RE THERE
+          </Text>
+        </View>
+      );
   }
+  return <Forecasted forecast={forecast} goalText={goalText} calories={talksCalories(prefs, forecast.model)} />;
+}
 
-  const { estimate, drift, elapsedDays, model } = forecast;
-  const walkIn = prefs.walkIn && prefs.walkIn.days - (dayNumber(today) - dayNumber(prefs.walkIn.from));
+function Forecasted({ forecast, goalText, calories }: { forecast: Forecast; goalText: string; calories: boolean }) {
+  const theme = useTheme();
+  const { prefs, unit } = useSteps();
+  const { model, estimate, drift, basisKind, floorKcal } = forecast;
+  const point = planPoint(prefs, model, floorKcal) ?? nowPoint(model);
+  const at = `${basisKind === 'plan' ? 'Your plan' : 'As now'}: ${describePoint(point, model, calories)}`;
+  const reaches = estimate.kind === 'reaches' ? estimate : null;
+  const month = reaches ? finishMonth(model, reaches.days.mid) : 'Levels off';
+  const range = reaches
+    ? reaches.days.hi === Infinity
+      ? 'Could be later, too.'
+      : `Could be ${finishMonth(model, reaches.days.lo)} to ${finishMonth(model, reaches.days.hi)}.`
+    : estimate.kind === 'levels_off'
+      ? losing(estimate, model)
+        ? `Weight levels off near ${aboutWeight(estimate.levelOffKg, unit)} at this.`
+        : 'No loss at this.'
+      : '';
+  const driftText =
+    drift === null
+      ? null
+      : drift.kind === 'reaches'
+        ? `How the last 4 weeks went points to ${finishMonth(model, drift.days.mid)}.`
+        : drift.kind === 'levels_off'
+          ? `How the last 4 weeks went levels off near ${aboutWeight(drift.levelOffKg, unit)}.`
+          : null;
+
   return (
-    <>
-      {estimate.kind === 'reaches' ? (
-        <>
-          <StatRow label="Left to goal" value={stepsLeft(stepsRemaining(forecast)!)} hint="Opens the time map" onPress={go('/steps/map')} />
-          <StatRow label="Time" value={timeLeft(remaining(estimate.days, elapsedDays))} hint="Opens your path" onPress={go('/steps/path')} />
-          {drift?.kind === 'levels_off' && (
-            <StatRow
-              label="At your last 4 weeks"
-              value={losing(drift, model) ? `Levels off near ${aboutWeight(drift.levelOffKg, unit)}` : 'No loss'}
-              tone="warn"
-              onPress={go('/steps/reach')}
-            />
-          )}
-          {drift?.kind === 'reaches' && (
-            <StatRow
-              label="At your last 4 weeks"
-              value={timeLeft(remaining(drift.days, elapsedDays))}
-              tone="warn"
-              hint="Opens the time map"
-              onPress={go('/steps/map')}
-            />
-          )}
-          <StatRow label="Why it moved" onPress={go('/steps/why')} />
-        </>
-      ) : (
-        <>
-          <StatRow label="Left to goal" value="Out of reach" tone="warn" hint="Says what would reach it" onPress={go('/steps/reach')} />
-          <StatRow label="Time map" onPress={go('/steps/map')} />
-          <StatRow label="Your path" onPress={go('/steps/path')} />
-        </>
-      )}
-      {walkIn !== undefined && walkIn > 0 && (
-        <StatRow
-          label="Walking it in"
-          value={`${grouped(planBasis(prefs, model, forecast.floorKcal).steps + 1000)} a day`}
-          sub={`${walkIn} days left`}
-        />
-      )}
-      {model.sdKcal > ROUGH_SD_KCAL && (
-        <Body small>Rough for now. It gets steadier over about eight weeks of weigh-ins.</Body>
-      )}
-    </>
+    <View style={styles.goal}>
+      <Text style={[styles.kicker, { color: theme.text }]}>{`Your goal · ${goalText}`}</Text>
+      <Text accessibilityRole="header" style={[styles.big, { color: reaches ? theme.text : theme.warn }]}>
+        {month.toUpperCase()}
+      </Text>
+      <Text style={[styles.sentence, { color: theme.textSecondary }]}>
+        {`${at}. ${range}`}
+      </Text>
+      {driftText && <Text style={[styles.sentence, styles.bold, { color: theme.warn }]}>{driftText}</Text>}
+      <View style={styles.cta}>
+        <Button label="See what changes it" onPress={() => router.push('/steps/choices')} />
+      </View>
+    </View>
+  );
+}
+
+function WeekRow({ forecast }: { forecast: Forecast }) {
+  const { prefs, days, today } = useSteps();
+  const week = lastWeek(forecast, prefs, days ?? [], today);
+  const value = week ? weekShift(week.netDays) : '';
+  return (
+    <StatRow
+      label="This week"
+      value={value}
+      tone={week && week.netDays >= 0.5 ? 'warn' : 'accent'}
+      onPress={() => router.push('/steps/week')}
+      hint="How the last seven days moved the date"
+    />
+  );
+}
+
+function Achievements({ overview }: { overview: StepsOverview }) {
+  const { prefs } = useSteps();
+  const states = achievementStates(overview.totals, prefs.country, prefs.celebrated);
+  const done = states.filter((s) => s.done).length;
+  return (
+    <StatRow label="Achievements" value={`${done} / ${states.length}`} last onPress={() => router.push('/steps/achievements')} />
   );
 }
 
 const styles = StyleSheet.create({
   message: { gap: 6, paddingTop: 12, paddingBottom: 20 },
-  wideAction: { flex: 2 },
-  switch: { flex: 1 },
-  plates: { gap: 12, paddingTop: 12, paddingBottom: 18 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -5 },
-  plate: { width: '16.666%', aspectRatio: 1, padding: 5 },
+  wide: { flex: 1 },
+  flex: { flex: 1 },
+  goal: { gap: 6, paddingTop: 14, paddingBottom: 6 },
+  kicker: { fontFamily: Type.bold, fontSize: 13, lineHeight: 18, letterSpacing: 1.3, textTransform: 'uppercase' },
+  big: { fontFamily: Type.display, fontSize: 44, lineHeight: 48, letterSpacing: -1.2 },
+  sentence: { fontFamily: Type.medium, fontSize: 15, lineHeight: 21 },
+  bold: { fontFamily: Type.bold },
+  cta: { marginTop: 8 },
+  rows: { marginTop: 14 },
+  dots: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginVertical: 6 },
+  dot: { width: 16, height: 16, borderRadius: 8, borderWidth: 2 },
+  question: { borderRadius: 16, padding: 16, gap: 6, marginTop: 14 },
+  questionTitle: { fontFamily: Type.display, fontSize: 20, lineHeight: 24 },
+  questionBody: { fontFamily: Type.medium, fontSize: 15, lineHeight: 20 },
+  questionRow: { flexDirection: 'row', gap: 8, marginTop: 6 },
 });

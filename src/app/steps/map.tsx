@@ -3,36 +3,35 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/button';
-import { Body, GroupTitle, HeroHeadline, HeroLine, HeroPage } from '@/components/steps/parts';
-import { TimeMapChart, type MapPoint } from '@/components/steps/time-map-chart';
+import { Body, HeroHeadline, HeroLine, HeroPage, Kicker } from '@/components/steps/parts';
+import { MapKey, TimeMapChart, type MapPoint } from '@/components/steps/time-map-chart';
 import { Stepper } from '@/components/stepper';
 import { HeroAccent, Type } from '@/constants/theme';
 import { useSteps } from '@/data/steps-context';
-import {
-  basisAt,
-  estimate,
-  inferredKcal,
-  lastTwoWeeks,
-  losing,
-  remaining,
-  timeMap,
-  weeklyPoints,
-  type Estimate,
-  type Forecast,
-} from '@/engine/steps';
+import { losing, timeMap, type Forecast } from '@/engine/steps';
 import { useTheme } from '@/hooks/use-theme';
-import { addDays } from '@/lib/dates';
 import { haptic } from '@/lib/haptics';
-import { aboutWeight, grouped, monthYear, stepsLeft, timeLeft } from '@/lib/steps-labels';
+import { aboutWeight, foodShort, grouped } from '@/lib/steps-labels';
+import {
+  againstNow,
+  describePoint,
+  finishAt,
+  finishDays,
+  finishMonth,
+  nowPoint,
+  planPatch,
+  planPoint,
+  soonerText,
+  talksCalories,
+} from '@/lib/steps-plan';
 
-const WEEKS = 6;
 const KCAL_STEP = 10;
 const STEPS_STEP = 100;
 
 const snap = (n: number, to: number) => Math.round(n / to) * to;
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
-/** Calories eaten against steps a day, colored by months to the goal (SPEC §18). */
+/** Steps a day across, food up the side, colored by months to the goal (SPEC §18). */
 export default function MapScreen() {
   const { on, overview } = useSteps();
   if (!on) return <Redirect href="/" />;
@@ -42,23 +41,13 @@ export default function MapScreen() {
 
 function MapBody({ forecast }: { forecast: Forecast }) {
   const theme = useTheme();
-  const { prefs, days, series, today, unit, set } = useSteps();
-  const { model, body, goalKg, floorKcal, elapsedDays } = forecast;
+  const { prefs, unit, set } = useSteps();
+  const { model, body, goalKg, floorKcal } = forecast;
+  const calories = talksCalories(prefs, model);
 
-  const weeks = weeklyPoints(
-    days ?? [],
-    today,
-    WEEKS,
-    model.logged ? undefined : (end) => inferredKcal(series, days ?? [], body, model.kmPerStep, end),
-  );
-  const recent = lastTwoWeeks(days ?? [], today);
-  const now: MapPoint = {
-    kcal: (model.logged ? recent.kcal : null) ?? model.now.kcal[1],
-    steps: recent.steps ?? model.now.steps,
-  };
-  const hasPlan = prefs.caloriePlan !== undefined || prefs.stepPlan !== undefined;
-  const planned: MapPoint = { kcal: prefs.caloriePlan ?? now.kcal, steps: prefs.stepPlan ?? now.steps };
-  const map = timeMap(model, body, goalKg, floorKcal, [...weeks, now, planned]);
+  const now = nowPoint(model);
+  const planned = planPoint(prefs, model, floorKcal);
+  const map = timeMap(model, body, goalKg, floorKcal, planned ? [now, planned] : [now]);
 
   const [k0, k1] = map.bounds.kcal;
   const [s0, s1] = map.bounds.steps;
@@ -69,9 +58,9 @@ function MapBody({ forecast }: { forecast: Forecast }) {
   });
   const [chosen, setChosen] = useState<MapPoint | null>(null);
   const [scrolls, setScrolls] = useState(true);
-  const puck = allowed(chosen ?? (hasPlan ? planned : now));
+  const puck = allowed(chosen ?? planned ?? now);
   const same = (a: MapPoint, b: MapPoint) => a.kcal === b.kcal && a.steps === b.steps;
-  const onPlan = hasPlan && same(puck, allowed(planned));
+  const onPlan = planned !== null && same(puck, allowed(planned));
   const onNow = same(puck, allowed(now));
 
   function move(p: MapPoint) {
@@ -81,48 +70,50 @@ function MapBody({ forecast }: { forecast: Forecast }) {
     setChosen(next);
   }
 
-  const at = (p: MapPoint): Estimate => estimate(model, body, goalKg, basisAt(model, p.kcal, p.steps));
-  const result = at(puck);
-  const what = `${grouped(puck.kcal)} calories, ${grouped(puck.steps)} steps a day`;
-  const reaches = result.kind === 'reaches' ? result : null;
-  const left = reaches && remaining(reaches.days, elapsedDays);
-  const date = reaches ? monthYear(addDays(model.date, Math.round(reaches.days.mid))) : 'Levels off';
-  const sub = left
-    ? `${timeLeft(left)} · ${stepsLeft({ lo: left.lo * puck.steps, mid: left.mid * puck.steps, hi: left.hi * puck.steps })} steps left · ${what}`
-    : result.kind === 'levels_off'
-      ? `${losing(result, model) ? `Near ${aboutWeight(result.levelOffKg, unit)}` : 'No loss from here'} at ${what}. Drag left or up.`
-      : '';
+  const result = finishAt(model, body, goalKg, puck);
+  const days = finishDays(result);
+  const nowDays = finishDays(finishAt(model, body, goalKg, now));
+  const what = describePoint(puck, model, calories);
+  const date = Number.isFinite(days) ? finishMonth(model, days) : 'Levels off';
+  const compare =
+    result.kind === 'levels_off'
+      ? losing(result, model)
+        ? `Near ${aboutWeight(result.levelOffKg, unit)} at this. Go up or right.`
+        : 'No loss at this. Go up or right.'
+      : againstNow(days, nowDays);
+  const compareColor = !Number.isFinite(days) || compare.includes('later') ? theme.warn : HeroAccent;
 
-  /** Days sooner at another point, or why there's no number. */
-  const sooner = (p: MapPoint) => {
-    const other = at(p);
-    if (!reaches || other.kind !== 'reaches') return '–';
-    const days = Math.round(reaches.days.mid - other.days.mid);
-    return `${grouped(days)} ${days === 1 ? 'day' : 'days'}`;
-  };
+  const gain = (p: MapPoint) => soonerText(days, finishDays(finishAt(model, body, goalKg, p)));
+  const atFloor = puck.kcal - 100 < floorKcal;
+  const goalText = aboutWeight(goalKg, unit);
+
+  const words = calories
+    ? { now: `NOW · ${grouped(snap(now.kcal, 10))} CALORIES`, less: '↑ FEWER CALORIES', floor: `UNDER ${grouped(floorKcal)}` }
+    : { now: 'FOOD AS NOW', less: '↑ LESS FOOD', floor: 'TOO LITTLE FOOD' };
+  const foodValue = (kcal: number) => (calories ? grouped(kcal) : foodShort(now.kcal - kcal));
 
   return (
     <HeroPage
       color={theme.heroBlock}
-      title="Reach your goal"
       scrollEnabled={scrolls}
       hero={
         <>
-          <View style={styles.head}>
+          <Kicker>{`${goalText} in`}</Kicker>
+          <View accessibilityLiveRegion="polite">
             <HeroHeadline lines={[date]} size={48} dot={HeroAccent} />
-            <View style={styles.sub}>
-              <HeroLine soft>{sub}</HeroLine>
-            </View>
+            <Text style={[styles.compare, { color: compareColor }]}>{compare}</Text>
+            <HeroLine soft>{what}</HeroLine>
           </View>
           <TimeMapChart
             map={map}
-            weeks={weeks}
+            now={now}
             plan={puck}
+            words={words}
             onMove={move}
             onDragging={(dragging) => setScrolls(!dragging)}
             accessibilityLabel={
-              `Map of calories eaten against steps a day. Color shows months to the goal. Your plan: ${what}. ` +
-              `${date}. ${sub} Use the calories and steps controls below to move it.`
+              `Map of steps a day across and food up the side. Color shows months to ${goalText}; up and right is sooner. ` +
+              `Chosen: ${what}, ${date}. ${compare}. Use the steps and food controls below to move it.`
             }
           />
         </>
@@ -131,41 +122,32 @@ function MapBody({ forecast }: { forecast: Forecast }) {
         <>
           <View style={styles.action}>
             <Button
-              variant={onPlan ? 'primary' : 'outline'}
-              label="My plan"
-              disabled={!hasPlan}
-              accessibilityState={{ selected: onPlan, disabled: !hasPlan }}
-              onPress={() => setChosen(planned)}
+              variant={onNow ? 'primary' : 'outline'}
+              label="As now"
+              accessibilityState={{ selected: onNow }}
+              onPress={() => setChosen(now)}
             />
           </View>
           <View style={styles.action}>
             <Button
-              variant={onNow && !onPlan ? 'primary' : 'outline'}
-              label="My last 2 weeks"
-              accessibilityState={{ selected: onNow }}
-              onPress={() => setChosen(now)}
+              variant={onPlan && !onNow ? 'primary' : 'outline'}
+              label="My plan"
+              disabled={!planned}
+              accessibilityState={{ selected: onPlan, disabled: !planned }}
+              onPress={() => planned && setChosen(planned)}
             />
           </View>
         </>
       }>
       <View style={styles.paper}>
-        <GroupTitle>What each thing buys you</GroupTitle>
+        <MapKey map={map} title={`Months to ${goalText}`} />
         <View style={styles.tiles}>
           <Tile
-            value={puck.kcal - 100 < floorKcal ? 'at floor' : sooner({ ...puck, kcal: puck.kcal - 100 })}
-            label="sooner, for 100 fewer calories a day"
+            value={atFloor ? 'At the floor' : gain({ ...puck, kcal: puck.kcal - 100 })}
+            label={calories ? 'for 100 fewer calories a day' : 'for 100 less food a day, about a spoon of oil'}
           />
-          <Tile value={sooner({ ...puck, steps: puck.steps + 1000 })} label="sooner, for 1,000 more steps a day" />
+          <Tile value={gain({ ...puck, steps: puck.steps + 1000 })} label="for 1,000 more steps a day, about 10 minutes" />
         </View>
-        <Stepper
-          label="Calories a day"
-          value={puck.kcal}
-          step={50}
-          min={Math.max(floorKcal, k0)}
-          max={k1 - KCAL_STEP}
-          format={grouped}
-          onChange={(kcal) => move({ ...puck, kcal })}
-        />
         <Stepper
           label="Steps a day"
           value={puck.steps}
@@ -175,18 +157,28 @@ function MapBody({ forecast }: { forecast: Forecast }) {
           format={grouped}
           onChange={(steps) => move({ ...puck, steps })}
         />
+        <Stepper
+          label={calories ? 'Calories a day' : 'Food a day'}
+          value={puck.kcal}
+          step={50}
+          min={Math.max(floorKcal, k0)}
+          max={k1 - KCAL_STEP}
+          format={foodValue}
+          onChange={(kcal) => move({ ...puck, kcal })}
+        />
         {!onPlan && (
           <Button
-            variant="secondary"
             label="Make this my plan"
             onPress={() => {
               haptic('tap');
-              set({ caloriePlan: puck.kcal, stepPlan: puck.steps });
+              set(planPatch(puck, model, calories));
             }}
           />
         )}
         <Body small>
-          The plan can’t go below {grouped(floorKcal)} calories here. Talk to a doctor before going lower.
+          {calories
+            ? `The plan can’t go below ${grouped(floorKcal)} calories here. Talk to a doctor before going lower.`
+            : '“As now” is what your weigh-ins say you eat, so nothing needs logging. 100 less is about a spoon of oil or two biscuits a day. The map stops before too little food.'}
         </Body>
       </View>
     </HeroPage>
@@ -204,12 +196,11 @@ function Tile({ value, label }: { value: string; label: string }) {
 }
 
 const styles = StyleSheet.create({
-  head: { marginTop: 12, gap: 4 },
-  sub: { minHeight: 38 },
+  compare: { fontFamily: Type.bold, fontSize: 15, lineHeight: 20, marginTop: 4 },
   action: { flex: 1 },
-  paper: { gap: 14, paddingTop: 6 },
+  paper: { gap: 14, paddingTop: 10 },
   tiles: { flexDirection: 'row', gap: 14 },
   tile: { flex: 1, borderTopWidth: 2, paddingTop: 8 },
-  tileValue: { fontFamily: Type.display, fontSize: 24, lineHeight: 30, letterSpacing: -0.5 },
+  tileValue: { fontFamily: Type.display, fontSize: 22, lineHeight: 27, letterSpacing: -0.5 },
   tileLabel: { fontFamily: Type.semiBold, fontSize: 13, lineHeight: 17 },
 });

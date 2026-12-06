@@ -45,6 +45,8 @@ export default function RootLayout() {
                 headerTitleStyle: { fontFamily: Type.display },
               }}>
               <Stack.Screen name="index" />
+              {/* Steps sits on Home like a second tab: no slide in, no swipe back. */}
+              <Stack.Screen name="steps/index" options={{ animation: 'none', gestureEnabled: false }} />
               <Stack.Screen name="log" options={{ presentation: 'modal' }} />
               <Stack.Screen name="onboarding" options={{ gestureEnabled: false }} />
               <Stack.Screen name="steps/unlocked" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />

@@ -68,6 +68,13 @@ export function shiftText(days: number): string {
   return `${dayCount(days)} ${days > 0 ? 'later' : 'sooner'}`;
 }
 
+/** A week's change to the finish, in whole days: "2 days sooner", "1 day later", or "On track" under half a day. */
+export function weekShift(days: number): string {
+  const n = Math.round(Math.abs(days));
+  if (n === 0) return 'On track';
+  return `${grouped(n)} ${n === 1 ? 'day' : 'days'} ${days > 0 ? 'later' : 'sooner'}`;
+}
+
 /** "+31,000", "−3,500", "0". */
 export function signedSteps(n: number): string {
   const r = Math.round(n);
@@ -194,3 +201,38 @@ export function twoLines(text: string): string[] {
   for (let i = 2; i < words.length; i++) if (widest(i) < widest(best)) best = i;
   return [words.slice(0, best).join(' '), words.slice(best).join(' ')];
 }
+
+/** How long a change in the finish is, in the unit that reads best: "4 days", "5 weeks", "7 months", "3 years". */
+export function spanText(days: number): string {
+  const n = Math.abs(days);
+  const unit = (count: number, word: string) => `${count} ${count === 1 ? word : `${word}s`}`;
+  if (n < 10) return unit(Math.max(1, Math.round(n)), 'day');
+  if (n < 9 * 7) return unit(Math.round(n / 7), 'week');
+  if (n < 36 * DAYS_PER_MONTH) return unit(Math.round(n / DAYS_PER_MONTH), 'month');
+  return unit(Math.round(n / (12 * DAYS_PER_MONTH)), 'year');
+}
+
+/** Food against now, for someone who doesn't count calories: "As now", "150 less", "50 more". */
+export function foodShort(less: number): string {
+  const n = round(Math.abs(less), 10);
+  if (n === 0) return 'As now';
+  return `${grouped(n)} ${less > 0 ? 'less' : 'more'}`;
+}
+
+/** "food as now", "150 less food", "50 more food". */
+export function foodText(less: number): string {
+  const short = foodShort(less);
+  return short === 'As now' ? 'food as now' : `${short} food`;
+}
+
+/** Walking time for some steps, at about 100 a minute: "about 20 minutes". */
+export function walkTime(steps: number): string {
+  const minutes = steps / STEPS_PER_MINUTE;
+  if (minutes < 7.5) return `about ${Math.max(1, Math.round(minutes))} minute${Math.round(minutes) === 1 ? '' : 's'}`;
+  if (minutes < 90) return `about ${round(minutes, 5)} minutes`;
+  const hours = Math.round(minutes / 30) / 2;
+  return `about ${hours.toString().replace('.5', '½')} hours`;
+}
+
+/** An everyday walking pace. */
+export const STEPS_PER_MINUTE = 100;

@@ -1,17 +1,28 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, ClipPath, Defs, G, Path, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, ClipPath, Defs, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 
 import { HeroSoftText, MapBandColors, MapOffColors, Type } from '@/constants/theme';
 import type { TimeMap } from '@/engine/steps';
+import { useTheme } from '@/hooks/use-theme';
 import { grouped } from '@/lib/steps-labels';
 
-const H = 290;
+const H = 320;
 const SAMPLES = 32;
 
 export interface MapPoint {
   kcal: number;
   steps: number;
+}
+
+/** The words drawn on the map: relative food, or calories for someone who counts them. */
+export interface MapWords {
+  /** On the dashed line through now, e.g. "FOOD AS NOW". */
+  now: string;
+  /** Under the floor's line, e.g. "↑ LESS FOOD". */
+  less: string;
+  /** In the strip above it, e.g. "TOO LITTLE FOOD". */
+  floor: string;
 }
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
@@ -25,24 +36,30 @@ function hatch(width: number, height: number, gap: number, down: boolean): strin
   return d;
 }
 
+/** "<6", "6–9", …, "30+": one name per color, fastest first. */
+export function bandNames(bands: readonly number[]): string[] {
+  return [`<${bands[0]}`, ...bands.slice(1).map((m, i) => `${bands[i]}–${m}`), `${bands[bands.length - 1]}+`];
+}
+
 /**
- * Calories eaten a day across, steps a day up. Filled bands are months to the
- * goal, the hatched area is where weight levels off short of it, and the
- * hatched strip on the left is below the calorie floor. Drag anywhere to move
- * the plan.
+ * Steps a day across, food up the side: less food is higher. Filled bands are
+ * months to the goal, so up and right gets there sooner. The hatched corner is
+ * where weight levels off short of the goal, and the strip along the top is
+ * below the calorie floor. Drag anywhere to move the plan.
  */
 export function TimeMapChart({
   map,
-  weeks,
+  now,
   plan,
+  words,
   accessibilityLabel,
   onMove,
   onDragging,
 }: {
   map: TimeMap;
-  /** The person's weekly averages, oldest first. */
-  weeks: readonly MapPoint[];
+  now: MapPoint;
   plan: MapPoint;
+  words: MapWords;
   accessibilityLabel: string;
   onMove: (point: MapPoint) => void;
   /** Lets the page stop scrolling during a drag. */
@@ -54,16 +71,16 @@ export function TimeMapChart({
   const [k0, k1] = map.bounds.kcal;
   const [s0, s1] = map.bounds.steps;
 
-  const X = (kcal: number) => ((kcal - k0) / (k1 - k0)) * width;
-  const Y = (steps: number) => H - ((steps - s0) / (s1 - s0)) * H;
-  // A week off the map's edge sits on it.
-  const trail = weeks.map((w) => ({ x: clamp(X(w.kcal), 8, width - 8), y: clamp(Y(w.steps), 8, H - 8) }));
+  const X = (steps: number) => ((steps - s0) / (s1 - s0)) * width;
+  const Y = (kcal: number) => ((kcal - k0) / (k1 - k0)) * H;
   const moveTo = (x: number, y: number) =>
-    onMove({ kcal: k0 + (x / width) * (k1 - k0), steps: s0 + ((H - y) / H) * (s1 - s0) });
+    onMove({ steps: s0 + (x / width) * (s1 - s0), kcal: k0 + (y / H) * (k1 - k0) });
   const end = () => {
     setDrag(null);
     onDragging(false);
   };
+  const nowX = clamp(X(now.steps), 10, width - 10);
+  const nowY = clamp(Y(now.kcal), 10, H - 10);
 
   return (
     <View>
@@ -93,67 +110,80 @@ export function TimeMapChart({
           <View pointerEvents="none" style={StyleSheet.absoluteFill}>
             <Svg width={width} height={H}>
               <Bands map={map} width={width} X={X} Y={Y} />
-              <Labels map={map} width={width} X={X} Y={Y} trail={trail} />
-              <Trail points={trail} />
-              <Circle cx={X(plan.kcal)} cy={Y(plan.steps)} r={13} fill="#111111" stroke="#FFFFFF" strokeWidth={3} />
-              <Circle cx={X(plan.kcal)} cy={Y(plan.steps)} r={4.5} fill="#22C55E" />
+              <Line x1={0} y1={nowY} x2={width} y2={nowY} stroke="#111111" strokeOpacity={0.6} strokeWidth={1.5} strokeDasharray="3 5" />
+              <Labels map={map} width={width} X={X} Y={Y} words={words} nowX={nowX} nowY={nowY} plan={plan} />
+              <Circle cx={nowX} cy={nowY} r={8} fill="none" stroke="#FFFFFF" strokeWidth={3} />
+              <SvgText
+                x={nowX}
+                y={nowY > H - 30 ? nowY - 14 : nowY + 22}
+                textAnchor="middle"
+                fill="#FFFFFF"
+                {...smallCaps}>
+                NOW
+              </SvgText>
+              <Circle cx={X(plan.steps)} cy={Y(plan.kcal)} r={13} fill="#111111" stroke="#FFFFFF" strokeWidth={3} />
+              <Circle cx={X(plan.steps)} cy={Y(plan.kcal)} r={4.5} fill="#22C55E" />
             </Svg>
           </View>
         )}
       </View>
       <View style={styles.axis} aria-hidden>
-        <Text style={styles.axisText}>{grouped(k0)} calories a day</Text>
-        <Text style={styles.axisText}>{grouped(k1)}</Text>
+        <Text style={styles.axisText}>{grouped(s0)}</Text>
+        <Text style={styles.axisText}>{`${grouped(s1)} steps a day →`}</Text>
       </View>
-      <Key weeks={weeks.length > 0} />
+      <Text style={styles.rule}>Up and right gets there sooner.</Text>
     </View>
   );
 }
 
-/** What the white line and the puck are. */
-function Key({ weeks }: { weeks: boolean }) {
+/** The colors under the map, with the names of their months. */
+export function MapKey({ map, title }: { map: TimeMap; title: string }) {
+  const theme = useTheme();
+  const names = [...bandNames(map.bands), 'never'];
   return (
-    <View style={styles.key}>
-      {weeks && (
-        <View style={styles.keyItem} accessible accessibilityLabel="White line with dots: your weeks. The big dot is the latest.">
-          <Svg width={46} height={16} viewBox="0 0 46 16">
-            <Path d="M4 11L20 7L38 8" stroke="#FFFFFF" strokeWidth={2.5} fill="none" />
-            <Circle cx={4} cy={11} r={3.5} fill="#FFFFFF" />
-            <Circle cx={20} cy={7} r={3.5} fill="#FFFFFF" />
-            <Circle cx={38} cy={8} r={6} fill="#FFFFFF" stroke="#111111" strokeWidth={2} />
-          </Svg>
-          <Text style={styles.keyText}>your weeks</Text>
-        </View>
-      )}
-      <View style={styles.keyItem} accessible accessibilityLabel="Black puck with a green dot: your plan">
-        <Svg width={20} height={20} viewBox="0 0 20 20">
-          <Circle cx={10} cy={10} r={8} fill="#111111" stroke="#FFFFFF" strokeWidth={2.5} />
-          <Circle cx={10} cy={10} r={3} fill="#22C55E" />
-        </Svg>
-        <Text style={styles.keyText}>your plan</Text>
+    <View
+      accessible
+      accessibilityLabel={`${title}: darker green takes longer, from ${names[0]} to ${names[names.length - 2]}. Hatched orange never gets there.`}>
+      <Text style={[styles.keyTitle, { color: theme.textSecondary }]}>{title}</Text>
+      <View style={styles.key}>
+        {names.map((name, i) => (
+          <View key={name} style={styles.keyItem}>
+            {i < MapBandColors.length ? (
+              <View style={[styles.swatch, { backgroundColor: MapBandColors[i] }]} />
+            ) : (
+              <Svg width="100%" height={10}>
+                <Rect x={0} y={0} width="100%" height={10} fill={MapOffColors.fill} />
+                <Path d={hatch(60, 10, 6, false)} stroke={MapOffColors.hatch} strokeWidth={2} />
+              </Svg>
+            )}
+            <Text style={[styles.keyText, { color: theme.text }]}>{name}</Text>
+          </View>
+        ))}
       </View>
     </View>
   );
 }
 
-type Scale = { map: TimeMap; width: number; X: (kcal: number) => number; Y: (steps: number) => number };
+type Scale = { map: TimeMap; width: number; X: (steps: number) => number; Y: (kcal: number) => number };
 
 function Bands({ map, width, X, Y }: Scale) {
   const [s0, s1] = map.bounds.steps;
-  const floorX = X(map.floorKcal);
+  const floorY = Y(map.floorKcal);
+  // From the top edge down to where `months` runs out: everything that gets there in time.
   const area = (months: number) => {
-    let d = 'M-20 0';
+    const y = (s: number) => clamp(Y(map.kcalAt(months, s)), -20, H + 20).toFixed(1);
+    let d = `M-20 -20L-20 ${y(s0)}`;
     for (let i = 0; i <= SAMPLES; i++) {
-      const s = s1 - (i / SAMPLES) * (s1 - s0);
-      d += `L${clamp(X(map.kcalAt(months, s)), -20, width + 20).toFixed(1)} ${Y(s).toFixed(1)}`;
+      const s = s0 + (i / SAMPLES) * (s1 - s0);
+      d += `L${X(s).toFixed(1)} ${y(s)}`;
     }
-    return `${d}L-20 ${H}Z`;
+    return `${d}L${width + 20} ${y(s1)}L${width + 20} -20Z`;
   };
   return (
     <G>
       <Defs>
         <ClipPath id="map-floor">
-          <Rect x={0} y={0} width={floorX} height={H} />
+          <Rect x={0} y={0} width={width} height={Math.max(0, floorY)} />
         </ClipPath>
       </Defs>
       <Rect x={0} y={0} width={width} height={H} fill={MapOffColors.fill} />
@@ -163,110 +193,95 @@ function Bands({ map, width, X, Y }: Scale) {
         <Path key={m} d={area(m)} fill={MapBandColors[4 - i]} />
       ))}
       <G clipPath="url(#map-floor)">
-        <Path d={hatch(floorX, H, 11, true)} stroke="#111111" strokeOpacity={0.45} strokeWidth={2} />
+        <Path d={hatch(width, Math.max(0, floorY), 11, true)} stroke="#111111" strokeOpacity={0.5} strokeWidth={2} />
       </G>
+      <Line x1={0} y1={floorY} x2={width} y2={floorY} stroke="#111111" strokeWidth={2} />
     </G>
   );
 }
 
+const smallCaps = { fontFamily: Type.bold, fontSize: 11, fontWeight: '700', letterSpacing: 0.6 } as const;
 const textStyle = { fontFamily: Type.bold, fontSize: 12, fontWeight: '700' } as const;
 
-/** Half the width of "12 months". */
-const HALF = 32;
-const DARK = '#111111';
-
-interface Label {
-  months: number;
-  x: number;
-  y: number;
-  anchor: 'start' | 'middle' | 'end';
-  color: string;
-  left: number;
-}
-
-/** Month labels sit on each band's slow edge, where there is room and they can be read. */
-function Labels({ map, width, X, Y, trail }: Scale & { trail: readonly { x: number; y: number }[] }) {
+/** Band names down the right edge, the food words on the left, and "levels off" in its corner. */
+function Labels({
+  map,
+  width,
+  X,
+  Y,
+  words,
+  nowX,
+  nowY,
+  plan,
+}: Scale & { words: MapWords; nowX: number; nowY: number; plan: MapPoint }) {
   const [s0, s1] = map.bounds.steps;
-  const at = (share: number) => s1 - share * (s1 - s0);
-  const edge = (i: number, share: number) => X(map.kcalAt(map.bands[i], at(share)));
+  const floorY = Y(map.floorKcal);
+  const names = bandNames(map.bands);
+  const edges = [...map.bands, Infinity];
 
-  const placed: Label[] = [];
-  map.bands.forEach((months, i) => {
-    // Start each band a step lower than the last, then look elsewhere.
-    for (const share of [0.12 + i * 0.13, 0.2, 0.35, 0.5, 0.65, 0.8, 0.92]) {
-      const x = edge(i, share);
-      const y = Y(at(share)) + 4;
-      // Dark text belongs on the light bands left of the edge, white on the dark ones right of it.
-      const dark = i < 3;
-      const centered = dark ? x + HALF <= edge(3, share) : x - HALF >= edge(2, share);
-      const anchor = centered ? 'middle' : dark ? 'end' : 'start';
-      const left = anchor === 'middle' ? x - HALF : anchor === 'end' ? x - 4 - 2 * HALF : x + 4;
-      const fits = left > 4 && left + 2 * HALF < width - 4;
-      const free = placed.every((p) => Math.abs(p.y - y) > 18 || Math.abs(p.left - left) > 2 * HALF + 10);
-      // The corners hold the axis labels.
-      const corner = left + 2 * HALF > width - 120 && (y < 34 || y > H - 22);
-      if (fits && free && !corner) {
-        const textX = anchor === 'middle' ? x : anchor === 'end' ? x - 4 : x + 4;
-        placed.push({ months, x: textX, y, anchor, color: dark ? DARK : '#FFFFFF', left });
-        return;
-      }
+  const placed: { x: number; y: number; text: string; dark: boolean }[] = [];
+  names.forEach((text, i) => {
+    for (const share of [0.93, 0.87, 0.81, 0.75, 0.69, 0.63, 0.57]) {
+      const s = s0 + share * (s1 - s0);
+      const top = i === 0 ? floorY : Math.max(floorY, Y(map.kcalAt(edges[i - 1], s)));
+      const bottom = Math.min(H, Y(map.kcalAt(edges[i], s)));
+      if (bottom - top < 17) continue;
+      const x = X(s);
+      const y = (top + bottom) / 2 + 4;
+      if (x < 24 || x > width - 22 || y < floorY + 14 || y > H - 6 || Math.abs(y - 4 - nowY) < 9) continue;
+      if (placed.some((p) => Math.abs(p.x - x) < 46 && Math.abs(p.y - y) < 16)) continue;
+      // Dark text on the three light greens, white on the rest.
+      placed.push({ x, y, text, dark: i < 3 });
+      break;
     }
   });
 
-  // "You level off" goes wherever the hatched area is wide enough to hold it, off the trail if possible.
-  const off = [0.75, 0.66, 0.84, 0.9, 0.57, 0.48, 0.4, 0.3, 0.2]
-    .map((share) => ({ x: (Math.max(0, X(map.kcalAt(Infinity, at(share)))) + width) / 2, y: Y(at(share)) }))
-    .filter((o) => 2 * (width - o.x) > 124);
-  const clear = (o: { x: number; y: number }) =>
-    trail.every((p) => Math.abs(p.x - o.x) > 70 || Math.abs(p.y - o.y - 4) > 24) &&
-    placed.every((p) => Math.abs(p.left + HALF - o.x) > HALF + 60 || Math.abs(p.y - o.y - 8) > 24);
-  const spot = off.find(clear) ?? off[0];
+  // "Levels off" in the bottom-left corner, when the hatched area there is tall enough.
+  const cornerTop = Y(map.kcalAt(Infinity, s0 + 0.15 * (s1 - s0)));
+  const offRoom = H - cornerTop >= 40;
+  const floorRoom = floorY >= 18;
 
   return (
     <G>
       {placed.map((p) => (
-        <SvgText key={p.months} x={p.x} y={p.y} textAnchor={p.anchor} fill={p.color} {...textStyle}>
-          {p.months === 1 ? '1 month' : `${p.months} months`}
+        <SvgText key={p.text} x={p.x} y={p.y} textAnchor="middle" fill={p.dark ? DARK : '#FFFFFF'} {...textStyle}>
+          {p.text}
         </SvgText>
       ))}
-      {spot &&
+      {floorRoom && (
+        <SvgText x={8} y={floorY - 6} fill={DARK} {...smallCaps}>
+          {words.floor}
+        </SvgText>
+      )}
+      {nowY - floorY > 40 && (
+        <SvgText x={8} y={floorY + 17} fill={DARK} {...smallCaps}>
+          {words.less}
+        </SvgText>
+      )}
+      {/* Clear of the ring through now and the puck, when they sit on the same line. */}
+      <SvgText x={nowLabelX(words.now, width, nowX, nowY, X(plan.steps), Y(plan.kcal))} y={nowY - 6} fill={DARK} {...smallCaps}>
+        {words.now}
+      </SvgText>
+      {offRoom &&
         ['YOU LEVEL OFF', 'SHORT OF GOAL'].map((line, i) => (
-          <SvgText key={line} x={spot.x} y={spot.y + i * 16} textAnchor="middle" fill="#FFFFFF" {...textStyle}>
+          <SvgText key={line} x={8} y={H - 24 + i * 14} fill="#FFFFFF" {...smallCaps}>
             {line}
           </SvgText>
         ))}
-      <SvgText x={width - 8} y={17} textAnchor="end" fill="#FFFFFF" {...textStyle}>
-        {`${grouped(s1)} steps a day`}
-      </SvgText>
-      <SvgText x={width - 8} y={H - 9} textAnchor="end" fill="#FFFFFF" {...textStyle}>
-        {`${grouped(s0)} steps`}
-      </SvgText>
     </G>
   );
 }
 
-function Trail({ points }: { points: readonly { x: number; y: number }[] }) {
-  const last = points.length - 1;
-  return (
-    <G>
-      {points.length > 1 && (
-        <Path
-          d={points.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join('')}
-          fill="none"
-          stroke="#FFFFFF"
-          strokeWidth={2.5}
-          strokeLinejoin="round"
-        />
-      )}
-      {points.map((p, i) =>
-        i === last ? (
-          <Circle key={i} cx={p.x} cy={p.y} r={7} fill="#FFFFFF" stroke="#111111" strokeWidth={2} />
-        ) : (
-          <Circle key={i} cx={p.x} cy={p.y} r={3.5} fill="#FFFFFF" />
-        ),
-      )}
-    </G>
-  );
+const DARK = '#111111';
+
+/** Where the "now" words start: at the left edge if nothing on the line is in the way, else just past it. */
+function nowLabelX(text: string, width: number, nowX: number, nowY: number, planX: number, planY: number): number {
+  const textWidth = text.length * 7.4;
+  const marks = [{ left: nowX - 11, right: nowX + 11 }];
+  if (Math.abs(planY - nowY) < 24) marks.push({ left: planX - 16, right: planX + 16 });
+  if (marks.every((m) => m.left > 8 + textWidth + 4)) return 8;
+  const past = Math.max(...marks.map((m) => m.right)) + 6;
+  return Math.min(past, width - textWidth - 8);
 }
 
 const styles = StyleSheet.create({
@@ -278,9 +293,12 @@ const styles = StyleSheet.create({
     // On web a drag would otherwise start selecting text and end itself.
     userSelect: 'none',
   },
-  axis: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
+  axis: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 },
   axisText: { fontFamily: Type.semiBold, fontSize: 12, lineHeight: 16, color: HeroSoftText },
-  key: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 22, rowGap: 4, marginTop: 8 },
-  keyItem: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  keyText: { fontFamily: Type.bold, fontSize: 13, lineHeight: 18, color: '#FFFFFF' },
+  rule: { fontFamily: Type.bold, fontSize: 13, lineHeight: 18, color: '#FFFFFF', marginTop: 6 },
+  keyTitle: { fontFamily: Type.bold, fontSize: 13, lineHeight: 18, letterSpacing: 1.3, textTransform: 'uppercase' },
+  key: { flexDirection: 'row', gap: 3, marginTop: 6 },
+  keyItem: { flex: 1, alignItems: 'stretch', gap: 3 },
+  swatch: { height: 10 },
+  keyText: { fontFamily: Type.bold, fontSize: 11, lineHeight: 14, textAlign: 'center' },
 });

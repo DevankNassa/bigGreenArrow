@@ -5,13 +5,14 @@ import HomeScreen from '@/app/index';
 import SettingsScreen from '@/app/settings/index';
 import LabsScreen from '@/app/settings/labs';
 import AchievementsScreen from '@/app/steps/achievements';
+import ChoicesScreen from '@/app/steps/choices';
 import StepsScreen from '@/app/steps/index';
 import MapScreen from '@/app/steps/map';
-import PathScreen from '@/app/steps/path';
 import PlanetScreen from '@/app/steps/planet';
-import ReachScreen from '@/app/steps/reach';
+import SetupScreen from '@/app/steps/setup';
 import UnlockedScreen from '@/app/steps/unlocked';
-import WhyScreen from '@/app/steps/why';
+import WalkedScreen from '@/app/steps/walked';
+import WeekScreen from '@/app/steps/week';
 import { DEFAULT_PREFERENCES, type Preferences } from '@/data/preferences';
 import { StepsProvider, useSteps, type StepsData, type StepsDemo } from '@/data/steps-context';
 import { stepsScenarios } from '@/demo/steps-scenarios';
@@ -138,9 +139,10 @@ afterEach(async () => {
 const SCREENS: Record<string, ReactElement> = {
   '/steps': <StepsScreen />,
   '/steps/map': <MapScreen />,
-  '/steps/path': <PathScreen />,
-  '/steps/why': <WhyScreen />,
-  '/steps/reach': <ReachScreen />,
+  '/steps/choices': <ChoicesScreen />,
+  '/steps/week': <WeekScreen />,
+  '/steps/walked': <WalkedScreen />,
+  '/steps/setup': <SetupScreen />,
   '/steps/achievements': <AchievementsScreen />,
   '/steps/planet': <PlanetScreen />,
   '/steps/unlocked': <UnlockedScreen />,
@@ -170,28 +172,52 @@ describe('every Steps state on sample data', () => {
 const demo = (key: string) => stepsScenarios().find((s) => s.key === key)!.demo;
 
 describe('Steps', () => {
-  it('shows totals, a range and what it assumes', async () => {
+  it('shows today against the goal, and the month on the plan', async () => {
     await show(<StepsScreen />, demo('number'));
-    expect(shown()).toMatch(/Left to goal/);
-    expect(shown()).toMatch(/\d–\d.* million/);
-    expect(shown()).toMatch(/\d+–\d+ months/);
-    expect(shown()).toContain('your plan of 2,000 calories and 7,000 steps a day');
+    expect(shown()).toContain('6,140');
+    expect(shown()).toContain('/ 7,000');
+    expect(shown()).toContain('860 to go');
+    expect(shown()).toMatch(/Your goal · 78 kg [A-Z]{3} \d{4}/);
+    expect(shown()).toMatch(/Your plan: 7,000 steps a day, food as now\. Could be \w{3} \d{4} to \w{3} \d{4}\./);
+    await press('See what changes it');
+    expect(mockRouter.push).toHaveBeenCalledWith('/steps/choices');
   });
 
-  it('switches to plates and remembers it', async () => {
-    await show(<StepsScreen />, demo('number'));
-    await press('Plates');
-    expect(shown()).toContain('Kilos walked off');
-    expect(steps.prefs.view).toBe('plates');
-    await press('Number');
-    expect(steps.prefs.view).toBe('number');
+  it('never says calories to someone who doesn’t count them', async () => {
+    for (const element of [<StepsScreen key="s" />, <MapScreen key="m" />, <ChoicesScreen key="c" />, <WeekScreen key="w" />, <WalkedScreen key="k" />]) {
+      await show(element, demo('number'));
+      expect(shown()).not.toMatch(/calorie/i);
+      await act(async () => screen.unmount());
+    }
   });
 
-  it('gives no estimate with too little data', async () => {
+  it('talks calories to someone who counts them', async () => {
+    await show(<StepsScreen />, demo('counting'));
+    expect(shown()).toContain('Your plan: 7,000 steps and 2,000 calories a day');
+  });
+
+  it('falls back to the weigh-ins when logging stops, and when there is no food at all', async () => {
+    for (const key of ['stopped', 'no-food']) {
+      await show(<StepsScreen />, demo(key));
+      expect(shown()).toMatch(/Your plan: 7,000 steps a day, food as now\. Could be/);
+      expect(shown()).not.toMatch(/calorie/i);
+      await act(async () => screen.unmount());
+    }
+  });
+
+  it('asks whether you count calories, once, if it never asked', async () => {
+    await show(<StepsScreen />, demo('question'));
+    expect(shown()).toContain('Do you count calories?');
+    await press('No, I just eat');
+    expect(steps.prefs.countsCalories).toBe(false);
+    expect(shown()).not.toContain('Do you count calories?');
+    expect(shown()).toContain('food as now');
+  });
+
+  it('gives no month with too little data, and says how many weigh-ins it needs', async () => {
     await show(<StepsScreen />, demo('too-little'));
-    expect(shown()).toContain('Learning how you burn');
-    expect(shown()).toContain('Four more weigh-ins');
-    expect(shown()).not.toContain('Left to goal');
+    expect(shown()).toContain('FOUR MORE WEIGH-INS');
+    expect(shown()).not.toContain('See what changes it');
   });
 
   it('asks to check permissions when there are no steps at all', async () => {
@@ -205,7 +231,7 @@ describe('Steps', () => {
     await show(<StepsScreen />, demo('gain'));
     expect(shown()).toContain('Today');
     expect(shown()).toContain('Achievements');
-    expect(shown()).not.toMatch(/Left to goal|Plates|months/);
+    expect(shown()).not.toMatch(/Your goal|See what changes it/);
   });
 
   it('opens the unlock moment once there is one', async () => {
@@ -217,6 +243,118 @@ describe('Steps', () => {
     await show(<StepsScreen />, demo('unlocks'));
     await wait();
     expect(mockRouter.push).toHaveBeenCalledWith('/steps/unlocked');
+  });
+});
+
+describe('walked so far', () => {
+  it('switches to plates and remembers it', async () => {
+    await show(<WalkedScreen />, demo('walked'));
+    expect(shown()).toContain('kg of walking energy');
+    await press('Show as plates');
+    expect(shown()).toContain('Kilos walked off');
+    expect(steps.prefs.view).toBe('plates');
+    await press('Show as a number');
+    expect(steps.prefs.view).toBe('number');
+  });
+});
+
+describe('what changes it', () => {
+  it('lists choices against now, and a tap makes one the plan', async () => {
+    await show(<ChoicesScreen />, demo('choices'));
+    expect(shown()).toContain('As now');
+    expect(shown()).toMatch(/Walk 8,000 a day/);
+    expect(shown()).toMatch(/Eat 100 less a day/);
+    expect(shown()).toMatch(/\d+ (weeks|months) sooner/);
+    expect(shown()).toContain('YOUR PLAN');
+    await press(/^Walk 8,000 a day/);
+    expect(steps.prefs.stepPlan).toBe(8000);
+    expect(steps.prefs.foodLess).toBe(0);
+    await press(/^Eat 100 less a day/);
+    expect(steps.prefs.foodLess).toBe(100);
+    expect(steps.prefs.caloriePlan).toBeUndefined();
+  });
+
+  it('plans in calories for someone who counts them', async () => {
+    await show(<ChoicesScreen />, demo('counting'));
+    expect(shown()).toMatch(/Eat 100 fewer calories a day/);
+    await press(/^Eat 100 fewer calories a day/);
+    const forecast = steps.overview!.forecast;
+    if (forecast.status !== 'ok') throw new Error(forecast.status);
+    expect(steps.prefs.caloriePlan).toBe(Math.round((forecast.model.now.kcal[1] - 100) / 10) * 10);
+  });
+});
+
+describe('this week', () => {
+  it('shows each day against the goal and what the week did', async () => {
+    await show(<WeekScreen />, demo('week'));
+    expect(shown()).toContain('Dashed line: your 7,000 a day');
+    expect(shown()).toMatch(/On track|sooner|later/);
+    expect(shown()).toMatch(/Finish date [A-Z][a-z]{2} \d{4}/);
+    expect(shown()).not.toMatch(/over plan|under plan/);
+  });
+
+  it('adds food only for someone who counts it', async () => {
+    await show(<WeekScreen />, demo('week-counting'));
+    expect(shown()).toMatch(/(over|under) plan/);
+  });
+});
+
+describe('the setup', () => {
+  const type = (label: string, text: string) =>
+    act(async () => screen.root.find((n) => typeof n.type !== 'string' && n.props.accessibilityLabel === label && n.props.onChangeText).props.onChangeText(text));
+
+  it('goes from what it is to a daily goal, asking Health only for what it reads', async () => {
+    mockWeighIns = weighIns(30);
+    await show(<SetupScreen />);
+    expect(shown()).toContain('STEP 1 OF 5');
+    await press('Set it up');
+    await type('Height, cm', '180');
+    await type('Year born', String(Number(today.slice(0, 4)) - 10));
+    await press('Next');
+    expect(shown()).toContain('The estimate is for adults.');
+    await type('Year born', '1986');
+    await press('Next');
+    expect(shown()).toContain('Pick female or male.');
+    await act(async () => screen.root.find((n) => typeof n.type !== 'string' && n.props.accessibilityLabel === 'Sex' && n.props.onChange).props.onChange('female'));
+    await press('Next');
+    expect(mockPatch).toHaveBeenCalledWith({ heightCm: 180, birthYear: 1986, sex: 'female' });
+    expect(shown()).toContain('DO YOU COUNT CALORIES');
+    await press('Next');
+    expect(shown()).toMatch(/Calories eaten\s+Not asked/);
+    await press('Continue to Health');
+    expect(mockPatch).toHaveBeenCalledWith({ countsCalories: false });
+    expect(mockAdapter.requestAccess).toHaveBeenCalledWith(false);
+    expect(mockPatch).toHaveBeenCalledWith({ on: true, startDate: today });
+    expect(shown()).toContain('STEP 5 OF 5');
+    await press('Done');
+    expect(mockPatch).toHaveBeenLastCalledWith({ stepPlan: 8000, setUp: true, inviteDismissed: true });
+    expect(mockRouter.replace).toHaveBeenCalledWith('/steps');
+  });
+
+  it('asks Health for calories eaten only for someone who counts them', async () => {
+    await show(<SetupScreen />, demo('setup'));
+    await press('Set it up');
+    await press('Next');
+    await press(/^Yes, an app logs my food/);
+    await press('Next');
+    expect(shown()).toMatch(/Calories eaten\s+Read/);
+    await press('Continue to Health');
+    expect(steps.prefs.countsCalories).toBe(true);
+    expect(mockAdapter.requestAccess).toHaveBeenCalledWith(true);
+  });
+
+  it('shows what the daily goal means once there is a forecast', async () => {
+    await show(<SetupScreen />, demo('setup'));
+    await press('Set it up');
+    await press('Next');
+    await press('Next');
+    await press('Continue to Health');
+    expect(shown()).toMatch(/78 KG IN [A-Z]{3} \d{4}|78 kg in [A-Z][a-z]{2} \d{4}/i);
+    await press('10k');
+    expect(shown()).toMatch(/sooner than walking as now/);
+    await press('Done');
+    expect(steps.prefs.stepPlan).toBe(10000);
+    expect(steps.prefs.setUp).toBe(true);
   });
 });
 
@@ -254,50 +392,61 @@ describe('the unlock moment', () => {
 });
 
 describe('the time map', () => {
-  const label = () =>
-    screen.root.find((n) => typeof n.type === 'string' && /^Map of calories/.test(n.props.accessibilityLabel ?? '')).props
-      .accessibilityLabel as string;
-  const map = () => screen.root.find((n) => typeof n.type === 'string' && /^Map of calories/.test(n.props.accessibilityLabel ?? ''));
+  const map = () => screen.root.find((n) => typeof n.type === 'string' && /^Map of steps a day/.test(n.props.accessibilityLabel ?? ''));
+  const label = () => map().props.accessibilityLabel as string;
   const touch = (x: number, y: number) => ({ nativeEvent: { pageX: x, pageY: y, locationX: x, locationY: y } });
 
-  it('moves the plan by dragging, never below the floor', async () => {
+  it('moves the plan by dragging, up for less food and right for more steps, never past too little food', async () => {
     await show(<MapScreen />, demo('map'));
-    expect(label()).toContain('2,000 calories, 7,000 steps');
+    expect(label()).toContain('Chosen: 7,000 steps a day, food as now');
     await act(async () => map().props.onResponderGrant(touch(200, 150)));
-    expect(label()).not.toContain('2,000 calories, 7,000 steps');
-    await act(async () => map().props.onResponderMove(touch(-500, 150)));
+    expect(label()).not.toContain('Chosen: 7,000 steps a day, food as now');
+    await act(async () => map().props.onResponderMove(touch(2000, -2000)));
     await act(async () => map().props.onResponderRelease());
+    expect(label()).toMatch(/Chosen: [\d,]+ steps a day, \d+ less food/);
+    // Nothing is stored until asked.
+    expect(steps.prefs.stepPlan).toBe(7000);
+    expect(steps.prefs.foodLess).toBeUndefined();
+    await press('Make this my plan');
     const forecast = steps.overview!.forecast;
     if (forecast.status !== 'ok') throw new Error(forecast.status);
-    expect(label()).toContain(`${forecast.floorKcal.toLocaleString('en-US')} calories`);
-    // Nothing is stored until asked.
-    expect(steps.prefs.caloriePlan).toBe(2000);
+    expect(steps.prefs.stepPlan).toBeGreaterThan(7000);
+    expect(steps.prefs.foodLess).toBeGreaterThan(0);
+    expect(steps.prefs.caloriePlan).toBeUndefined();
+    // The plan stops at the floor.
+    expect(forecast.model.now.kcal[1] - steps.prefs.foodLess!).toBeGreaterThanOrEqual(forecast.floorKcal - 10);
+  });
+
+  it('plans in calories, never below the floor, for someone who counts them', async () => {
+    await show(<MapScreen />, demo('map-counting'));
+    expect(label()).toContain('Chosen: 7,000 steps and 2,000 calories a day');
+    await act(async () => map().props.onResponderGrant(touch(200, 150)));
+    await act(async () => map().props.onResponderMove(touch(200, -2000)));
+    await act(async () => map().props.onResponderRelease());
     await press('Make this my plan');
-    expect(steps.prefs.caloriePlan).toBe(forecast.floorKcal);
+    const forecast = steps.overview!.forecast;
+    if (forecast.status !== 'ok') throw new Error(forecast.status);
+    expect(steps.prefs.caloriePlan).toBeGreaterThanOrEqual(forecast.floorKcal);
+    expect(steps.prefs.caloriePlan).toBeLessThan(forecast.floorKcal + 10);
   });
 
   it('can be moved without dragging', async () => {
     await show(<MapScreen />, demo('map'));
-    const stepper = screen.root.find((n) => typeof n.type === 'string' && n.props.accessibilityLabel === 'Calories a day');
-    await act(async () => stepper.props.onAccessibilityAction({ nativeEvent: { actionName: 'decrement' } }));
-    expect(label()).toContain('1,950 calories');
+    const stepper = (name: string) => screen.root.find((n) => typeof n.type === 'string' && n.props.accessibilityLabel === name);
+    await act(async () => stepper('Food a day').props.onAccessibilityAction({ nativeEvent: { actionName: 'decrement' } }));
+    expect(label()).toContain('50 less food');
+    await act(async () => stepper('Steps a day').props.onAccessibilityAction({ nativeEvent: { actionName: 'increment' } }));
+    expect(label()).toContain('7,500 steps a day');
     await press('My plan');
-    expect(label()).toContain('2,000 calories');
+    expect(label()).toContain('Chosen: 7,000 steps a day, food as now');
   });
 
-  it('says what the line and the puck are', async () => {
+  it('names its colors and words without calories for someone who doesn’t count them', async () => {
     await show(<MapScreen />, demo('map'));
-    expect(shown()).toContain('your weeks');
-    expect(shown()).toContain('your plan');
-  });
-});
-
-describe('out of reach', () => {
-  it('says where it levels off and what would reach it', async () => {
-    await show(<ReachScreen />, demo('reach'));
-    expect(shown()).toMatch(/LEVELS OFF/);
-    expect(shown()).toMatch(/Eat .* less a day/);
-    expect(shown()).toContain('Talk to a doctor before going lower.');
+    expect(shown()).toContain('Months to 78 kg');
+    expect(drawn()).toContain('FOOD AS NOW');
+    expect(drawn()).toContain('TOO LITTLE FOOD');
+    expect(drawn()).not.toMatch(/CALORIES/);
   });
 });
 
@@ -306,7 +455,7 @@ describe('Labs settings', () => {
     act(async () => screen.root.find((n) => typeof n.type !== 'string' && n.props.onChangeText && n.props.onSubmitEditing).props.onChangeText(text));
 
   it('refuses a plan below the floor', async () => {
-    await show(<LabsScreen />, demo('labs'));
+    await show(<LabsScreen />, demo('labs-counting'));
     await press(/^Calorie plan a day/);
     await type('1100');
     await press('Save');
@@ -325,33 +474,64 @@ describe('Labs settings', () => {
     expect(shown()).toContain('The calorie estimate is for adults.');
   });
 
-  it('asks Health only when switched on', async () => {
-    await show(<LabsScreen />);
+  it('plans food without calories for someone who doesn’t count them', async () => {
+    await show(<LabsScreen />, demo('labs'));
     expect(shown()).not.toContain('Calorie plan');
+    expect(shown()).toMatch(/Food\s+As now/);
+  });
+
+  const toggle = () =>
+    screen.root.find((n) => typeof n.type !== 'string' && n.props.accessibilityLabel === 'Steps to goal' && n.props.onValueChange);
+
+  it('sends a first switch-on to the setup, and asks Health nothing yet', async () => {
+    await show(<LabsScreen />);
     expect(mockAdapter.requestAccess).not.toHaveBeenCalled();
-    const toggle = screen.root.find((n) => typeof n.type !== 'string' && n.props.accessibilityLabel === 'Steps to goal' && n.props.onValueChange);
-    await act(async () => toggle.props.onValueChange(true));
-    expect(mockAdapter.requestAccess).toHaveBeenCalledTimes(1);
+    await act(async () => toggle().props.onValueChange(true));
+    expect(mockRouter.push).toHaveBeenCalledWith('/steps/setup');
+    expect(mockAdapter.requestAccess).not.toHaveBeenCalled();
+  });
+
+  it('switches straight back on once set up, asking only for steps and distance', async () => {
+    mockPreferences = { ...mockPreferences, labs: { steps: { ...mockPreferences.labs.steps, setUp: true } } };
+    await show(<LabsScreen />);
+    await act(async () => toggle().props.onValueChange(true));
+    expect(mockAdapter.requestAccess).toHaveBeenCalledWith(false);
     expect(mockPatch).toHaveBeenCalledWith({ on: true, startDate: today });
   });
 });
 
 describe('with Labs off', () => {
-  it('home has no new row and Health is left alone', async () => {
+  it('home offers it under the numbers, without asking Health', async () => {
     await show(<HomeScreen />);
     expect(shown()).toContain('Scale today');
-    expect(shown()).not.toContain('Steps today');
+    expect(shown()).toContain('Walk it off, and see when.');
+    expect(shown()).not.toContain('Steps ·');
     expect(mockAdapter.requestAccess).not.toHaveBeenCalled();
     expect(mockAdapter.readDays).not.toHaveBeenCalled();
+    await press('Try Steps');
+    expect(mockRouter.push).toHaveBeenCalledWith('/steps/setup');
   });
 
-  it('home is the same with or without a health store', async () => {
+  it('home puts the offer away for good', async () => {
     await show(<HomeScreen />);
-    const withStore = drawn();
-    await act(async () => screen.unmount());
+    await press('Not now');
+    expect(mockPatch).toHaveBeenCalledWith({ inviteDismissed: true });
+  });
+
+  it('home is as before without a health store, before the first weigh-in, or when gaining', async () => {
     mockHasAdapter = false;
     await show(<HomeScreen />);
-    expect(drawn()).toBe(withStore);
+    expect(shown()).not.toMatch(/Walk it off|Steps ·/);
+    await act(async () => screen.unmount());
+    mockHasAdapter = true;
+    mockWeighIns = [];
+    await show(<HomeScreen />);
+    expect(shown()).not.toMatch(/Walk it off|Steps ·/);
+    await act(async () => screen.unmount());
+    mockWeighIns = weighIns(30);
+    mockPreferences = { ...mockPreferences, goal: { ...mockPreferences.goal, type: 'gain' } };
+    await show(<HomeScreen />);
+    expect(shown()).not.toMatch(/Walk it off|Steps ·/);
   });
 
   it('Settings offers it, off, on iPhone', async () => {
@@ -369,7 +549,7 @@ describe('with Labs off', () => {
   });
 
   it('every Steps screen goes back home', async () => {
-    for (const element of [<StepsScreen key="s" />, <MapScreen key="m" />, <PathScreen key="p" />, <WhyScreen key="w" />, <ReachScreen key="r" />, <AchievementsScreen key="a" />, <PlanetScreen key="l" />, <UnlockedScreen key="u" />]) {
+    for (const element of [<StepsScreen key="s" />, <MapScreen key="m" />, <ChoicesScreen key="c" />, <WeekScreen key="w" />, <WalkedScreen key="k" />, <AchievementsScreen key="a" />, <PlanetScreen key="l" />, <UnlockedScreen key="u" />]) {
       await show(element);
       expect(shown()).toBe('redirect:/');
       await act(async () => screen.unmount());
@@ -378,17 +558,23 @@ describe('with Labs off', () => {
 });
 
 describe('with Labs on', () => {
-  it('home has the row, and only with it', async () => {
+  it('home has the tabs, and no offer', async () => {
     await show(<HomeScreen />, demo('number'));
-    expect(shown()).toContain('Steps today');
-    expect(shown()).toContain('6,140 ›');
-    await press('Steps today, 6,140');
+    expect(shown()).toContain('Steps · 6,140');
+    expect(shown()).not.toContain('Walk it off');
+    await press('Steps, 6,140 today');
     expect(mockRouter.push).toHaveBeenCalledWith('/steps');
   });
 
-  it('home has it before the first weigh-in too', async () => {
+  it('home has them before the first weigh-in too', async () => {
     mockWeighIns = [];
     await show(<HomeScreen />, demo('number'));
-    expect(shown()).toContain('Steps today');
+    expect(shown()).toContain('Steps · 6,140');
+  });
+
+  it('Steps goes back to the arrow with the tabs', async () => {
+    await show(<StepsScreen />, demo('number'));
+    await press('Arrow');
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
   });
 });

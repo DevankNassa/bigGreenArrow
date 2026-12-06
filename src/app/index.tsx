@@ -5,7 +5,8 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ArrowSummary } from '@/components/arrow-summary';
 import { Button } from '@/components/button';
 import { PosterHero } from '@/components/poster-hero';
-import { StatRow } from '@/components/steps/parts';
+import { StepsInvite } from '@/components/steps/invite';
+import { StepsTabBar } from '@/components/steps/tab-bar';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
@@ -13,7 +14,6 @@ import { useData } from '@/data/data-context';
 import { useSteps } from '@/data/steps-context';
 import { analyze } from '@/engine';
 import { localIsoDate } from '@/lib/dates';
-import { grouped } from '@/lib/steps-labels';
 
 export default function HomeScreen() {
   const { weighIns, preferences } = useData();
@@ -29,14 +29,9 @@ export default function HomeScreen() {
     onSettings: () => router.push('/settings'),
   };
 
-  // Only while the Labs option is on.
-  const stepsRow = steps.on
-    ? {
-        label: 'Steps today',
-        value: steps.overview ? grouped(steps.overview.totals.today) : '–',
-        onPress: () => router.push('/steps'),
-      }
-    : undefined;
+  // Offered once, under the numbers, until it's tried or put away.
+  // Steps forecasts weight loss, so it's offered only to someone losing.
+  const invite = steps.available && !steps.on && !steps.prefs.inviteDismissed && goal.type === 'lose' && weighIns.length > 0;
 
   return (
     <ThemedView style={styles.container}>
@@ -59,7 +54,6 @@ export default function HomeScreen() {
                 The scale jumps around from day to day. Log your weight each morning and the arrow
                 will show where your trend is really heading.
               </ThemedText>
-              {stepsRow && <StatRow {...stepsRow} last />}
             </View>
           </>
         ) : (
@@ -70,12 +64,12 @@ export default function HomeScreen() {
             topInset={insets.top}
             nav={nav}
             hideScaleWeight={preferences.hideScaleWeight}
-            linkRow={stepsRow}
           />
         )}
+        {invite && <StepsInvite goalKg={goal.targetKg} unit={unit} />}
       </ScrollView>
 
-      <SafeAreaView edges={['bottom']} style={styles.actions}>
+      <SafeAreaView edges={steps.on ? [] : ['bottom']} style={styles.actions}>
         <Button label="+ Log weight" onPress={() => router.push('/log')} />
         {__DEV__ && (
           <Link href="/demo" style={styles.demoLink}>
@@ -85,6 +79,7 @@ export default function HomeScreen() {
           </Link>
         )}
       </SafeAreaView>
+      <StepsTabBar current="arrow" />
     </ThemedView>
   );
 }

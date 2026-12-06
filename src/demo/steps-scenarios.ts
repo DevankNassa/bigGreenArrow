@@ -90,15 +90,18 @@ function live(life: Life): { weighIns: WeighIn[]; days: ActivityDay[] } {
 const base = (): StepsPreferences => ({
   ...DEFAULT_PREFERENCES.labs.steps,
   on: true,
+  setUp: true,
   startDate: addDays(localIsoDate(), -34),
-  countsCalories: true,
-  caloriePlan: 2000,
+  countsCalories: false,
   stepPlan: 7000,
   heightCm: BODY.heightCm,
   birthYear: Number(localIsoDate().slice(0, 4)) - BODY.ageYears,
   sex: BODY.sex,
   country: 'IN',
 });
+
+/** Someone whose food app writes to Health, with a calorie plan. */
+const COUNTING: Partial<StepsPreferences> = { countsCalories: true, caloriePlan: 2000 };
 
 /** Achievements the sample has already earned. Celebrated, so only `unlock` still waits for its moment. */
 function earned(demo: StepsDemo, unlock: readonly string[]): string[] {
@@ -133,23 +136,30 @@ function scenario(
 
 /** Built when the demo screen opens, so dates are always up to date. */
 export function stepsScenarios(): StepsScenario[] {
-  const noPlan = { caloriePlan: undefined, stepPlan: undefined };
+  const noPlan = { caloriePlan: undefined, stepPlan: undefined, foodLess: undefined };
+  const stopped: Life = { ...EVEN, unlogged: Array.from({ length: 20 }, (_, i) => i + 1) };
   return [
     scenario('number', 'Steps', '/steps', EVEN),
-    scenario('plates', 'Plates', '/steps', EVEN, { view: 'plates' }),
+    scenario('counting', 'Steps, counting calories', '/steps', EVEN, COUNTING),
+    scenario('question', 'Steps, from before the setup', '/steps', EVEN, { setUp: undefined, countsCalories: undefined }),
+    scenario('walked', 'Walked so far', '/steps/walked', EVEN),
+    scenario('plates', 'Plates', '/steps/walked', EVEN, { view: 'plates' }),
     scenario('map', 'Time map', '/steps/map', EVEN),
-    scenario('path', 'Path and fuel', '/steps/path'),
-    scenario('why', 'Why it moved', '/steps/why'),
-    scenario('under', 'A lighter week', '/steps/why', { ...EVEN, kcal: flat(1850) }),
-    scenario('drift', 'Off the plan', '/steps', { ...EVEN, kcal: flat(2300), steps: flat(4500) }),
-    scenario('no-loss', 'Not losing', '/steps/reach', { ...EVEN, kcal: flat(2600), steps: flat(4500) }),
+    scenario('map-counting', 'Map, counting calories', '/steps/map', EVEN, COUNTING),
+    scenario('choices', 'What changes it', '/steps/choices', EVEN),
+    scenario('choices-less', 'Plan with less food', '/steps/choices', EVEN, { stepPlan: 9000, foodLess: 100 }),
+    scenario('week', 'This week', '/steps/week'),
+    scenario('week-counting', 'This week, counting', '/steps/week', STEADY, COUNTING),
+    scenario('under', 'A lighter week', '/steps/week', { ...EVEN, kcal: flat(1850) }, COUNTING),
+    scenario('drift', 'Off the plan', '/steps', { ...EVEN, kcal: flat(2300), steps: flat(4500) }, COUNTING),
+    scenario('stopped', 'Stopped logging', '/steps', stopped, COUNTING),
+    scenario('no-loss', 'Not losing', '/steps/choices', { ...EVEN, kcal: flat(2600), steps: flat(4500) }),
     scenario('slow', 'Behind the plan', '/steps', { ...EVEN, kcal: flat(2100), steps: flat(6200) }),
-    scenario('reach', 'Out of reach', '/steps/reach', { ...STEADY, kcal: flat(2330), steps: flat(5000), heavy: {} }, noPlan),
+    scenario('reach', 'Out of reach', '/steps', { ...STEADY, kcal: flat(2330), steps: flat(5000), heavy: {} }, noPlan),
     scenario('too-little', 'Too little data', '/steps', { ...STEADY, weighIns: 10 }, { startDate: addDays(localIsoDate(), -3) }),
     scenario('rough', 'Three weeks in', '/steps', { ...STEADY, weighIns: 17, logsFood: false }),
-    scenario('no-food', 'No food logged', '/steps', { ...STEADY, logsFood: false }),
-    scenario('no-food-path', 'Path, no food', '/steps/path', { ...STEADY, logsFood: false }),
-    scenario('no-food-map', 'Map, no food', '/steps/map', { ...STEADY, logsFood: false }),
+    scenario('no-food', 'No food in Health', '/steps', { ...STEADY, logsFood: false }),
+    scenario('no-food-map', 'Map, no food in Health', '/steps/map', { ...STEADY, logsFood: false }),
     scenario('no-steps', 'No steps', '/steps', STEADY, {}, { days: live(STEADY).days.map(({ date }) => ({ date })) }),
     scenario('no-profile', 'Not set up', '/steps', STEADY, {
       ...noPlan,
@@ -162,12 +172,14 @@ export function stepsScenarios(): StepsScenario[] {
     scenario('near', 'Almost there', '/steps/map', { ...STEADY, fromKg: 82.5 }),
     scenario('far', 'A long way', '/steps/map', { ...STEADY, fromKg: 140, kcal: flat(2400) }),
     scenario('gain', 'Gaining', '/steps', STEADY, {}, { goal: { ...goal, type: 'gain', targetKg: 100 } }),
-    scenario('pounds', 'In pounds', '/steps/path', STEADY, {}, { unit: 'lb' }),
+    scenario('pounds', 'In pounds', '/steps/choices', STEADY, {}, { unit: 'lb' }),
     scenario('achievements', 'Achievements', '/steps/achievements'),
     scenario('planet', 'Planet', '/steps/planet'),
     scenario('unlock', 'Unlock', '/steps/unlocked', STEADY, {}, { unlock: ['total-100000'] }),
     scenario('unlocks', 'Unlock three', '/steps', STEADY, {}, { unlock: ['total-100000', 'planet-marathon', 'days-30'] }),
     scenario('all', 'All done', '/steps/achievements', STEADY, { celebrated: ACHIEVEMENTS.map((a) => a.id) }),
+    scenario('setup', 'Setup', '/steps/setup', EVEN, { setUp: undefined }),
     scenario('labs', 'Labs settings', '/settings/labs'),
+    scenario('labs-counting', 'Labs, counting calories', '/settings/labs', EVEN, COUNTING),
   ];
 }
