@@ -59,8 +59,8 @@ export interface HealthAdapter {
 
 /** Daily steps, walking distance and calories eaten, for the Labs option (SPEC §18). Read only. */
 export interface ActivityAdapter {
-  /** Shows the system prompt for these types. Only called when the user turns the option on. */
-  requestAccess(): Promise<boolean>;
+  /** Shows the system prompt for these types, calories eaten only when asked. Only called when the user turns the option on. */
+  requestAccess(calories: boolean): Promise<boolean>;
   /** One entry per local calendar day, `from` to `to`. `calories` false leaves food out of the read. */
   readDays(from: IsoDate, to: IsoDate, calories: boolean): Promise<ActivityDay[]>;
   /** Opens the screen where the user manages this app's health permissions. */

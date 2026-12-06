@@ -38,10 +38,12 @@ beforeEach(() => {
 });
 
 describe('reading activity from Apple Health', () => {
-  it('asks to read steps, distance and calories eaten, and to write nothing', async () => {
-    expect(await activityAdapter.requestAccess()).toBe(true);
+  it('asks to read steps and distance, calories eaten only from someone who counts them, and to write nothing', async () => {
+    expect(await activityAdapter.requestAccess(false)).toBe(true);
     expect(requestAuthorization).toHaveBeenCalledTimes(1);
-    expect(requestAuthorization).toHaveBeenCalledWith({ toRead: [STEPS, DISTANCE, EATEN] });
+    expect(requestAuthorization).toHaveBeenLastCalledWith({ toRead: [STEPS, DISTANCE] });
+    expect(await activityAdapter.requestAccess(true)).toBe(true);
+    expect(requestAuthorization).toHaveBeenLastCalledWith({ toRead: [STEPS, DISTANCE, EATEN] });
   });
 
   it('leaves the weight prompt as it was', async () => {

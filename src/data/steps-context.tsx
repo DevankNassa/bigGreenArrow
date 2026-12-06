@@ -40,12 +40,12 @@ export interface StepsData {
   overview: StepsOverview | null;
   loading: boolean;
   error: string | null;
-  /** Asks Health for access and switches the option on. */
-  turnOn: () => Promise<void>;
+  /** Asks Health for access and switches the option on. Calories eaten are asked for only from someone who counts them. */
+  turnOn: (calories?: boolean) => Promise<void>;
   turnOff: () => Promise<void>;
   set: (patch: Partial<StepsPreferences>) => Promise<void>;
-  /** Tries again after a failed read. */
-  refresh: () => Promise<void>;
+  /** Tries again after a failed read: asks Health again (for calories too when `calories`, which defaults to the stored choice) and reads again. */
+  refresh: (calories?: boolean) => Promise<void>;
   openHealthSettings: () => void;
   startDemo: (demo: StepsDemo | null) => void;
   demo: boolean;
@@ -165,11 +165,11 @@ export function StepsProvider({ children }: { children: ReactNode }) {
     overview,
     loading,
     error,
-    async turnOn() {
+    async turnOn(calories = readCalories) {
       if (!activityAdapter) return;
       setError(null);
       try {
-        if (!(await activityAdapter.requestAccess())) return;
+        if (!(await activityAdapter.requestAccess(calories))) return;
         const now = localIsoDate();
         setToday(now);
         await patchSteps({ on: true, startDate: stored.startDate ?? now });
@@ -182,9 +182,9 @@ export function StepsProvider({ children }: { children: ReactNode }) {
       if (demo) setDemo((d) => d && { ...d, prefs: { ...d.prefs, ...patch } });
       else await patchSteps(patch);
     },
-    async refresh() {
+    async refresh(calories = readCalories) {
       // Asking again shows nothing unless Health never asked, e.g. after moving to a new phone.
-      await activityAdapter?.requestAccess().catch(() => undefined);
+      await activityAdapter?.requestAccess(calories).catch(() => undefined);
       setReads((n) => n + 1);
     },
     openHealthSettings: () => activityAdapter?.openSettings(),

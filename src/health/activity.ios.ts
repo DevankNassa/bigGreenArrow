@@ -37,7 +37,7 @@ async function dailySums(type: keyof typeof UNITS, from: IsoDate): Promise<Daily
  * denied read looks the same as no data.
  */
 export const activityAdapter: ActivityAdapter = {
-  requestAccess: () => requestAuthorization({ toRead: [STEPS, DISTANCE, EATEN] }),
+  requestAccess: (calories) => requestAuthorization({ toRead: calories ? [STEPS, DISTANCE, EATEN] : [STEPS, DISTANCE] }),
 
   async readDays(from, to, calories) {
     const [steps, km, kcal] = await Promise.all([
