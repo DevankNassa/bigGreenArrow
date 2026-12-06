@@ -7,6 +7,10 @@
 # The native project is generated on the runner with `expo prebuild`
 # (Continuous Native Generation); ios/ is never committed.
 #
+# Runs on GitHub's Xcode 27 image (macOS 27, Xcode 27.1 by default), so the
+# app is built against the iOS 27 SDK that Expo SDK 58 targets. `macos-latest`
+# is still macOS 26 with Xcode 26.
+#
 # Needs these repository secrets (see RELEASE.md):
 #   IOS_DIST_CERT_P12_BASE64   Apple Distribution certificate + key, base64
 #   IOS_DIST_CERT_PASSWORD     password of that .p12
@@ -22,9 +26,15 @@ on:
 
 jobs:
   release:
-    runs-on: macos-latest
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
+
+      # In the log, which Xcode and iOS SDK this build used.
+      - name: Show Xcode and SDK
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
 
       - uses: actions/setup-node@v4
         with:

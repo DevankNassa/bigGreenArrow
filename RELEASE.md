@@ -4,7 +4,9 @@
 
 `.github/workflows/ios-release.yml` builds a signed `.ipa` on a GitHub-hosted
 Mac (`expo prebuild`, then `xcodebuild`) and uploads it to App Store
-Connect. No Mac and no EAS account are needed. The repo is public, so the
+Connect. It runs on the `xcode-27` image (macOS 27, Xcode 27.1), so builds use
+the iOS 27 SDK that Expo SDK 58 targets; App Store uploads need that SDK from
+April 2027. The first step prints the Xcode and SDK versions. No Mac and no EAS account are needed. The repo is public, so the
 macOS runner minutes are free. The only cost is the Apple Developer Program.
 
 One-time setup. The distribution certificate and the App Store Connect API
