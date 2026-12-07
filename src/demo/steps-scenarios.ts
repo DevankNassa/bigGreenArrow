@@ -158,6 +158,7 @@ export function stepsScenarios(): StepsScenario[] {
     scenario('reach', 'Out of reach', '/steps', { ...STEADY, kcal: flat(2330), steps: flat(5000), heavy: {} }, noPlan),
     scenario('too-little', 'Too little data', '/steps', { ...STEADY, weighIns: 10 }, { startDate: addDays(localIsoDate(), -3) }),
     scenario('rough', 'Three weeks in', '/steps', { ...STEADY, weighIns: 17, logsFood: false }),
+    scenario('map-waiting', 'Map, before it can draw', '/steps/map', { ...STEADY, weighIns: 10 }, { startDate: addDays(localIsoDate(), -3) }),
     scenario('no-food', 'No food in Health', '/steps', { ...STEADY, logsFood: false }),
     scenario('no-food-map', 'Map, no food in Health', '/steps/map', { ...STEADY, logsFood: false }),
     scenario('no-steps', 'No steps', '/steps', STEADY, {}, { days: live(STEADY).days.map(({ date }) => ({ date })) }),

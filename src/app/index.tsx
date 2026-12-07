@@ -29,9 +29,9 @@ export default function HomeScreen() {
     onSettings: () => router.push('/settings'),
   };
 
-  // Offered once, under the numbers, until it's tried or put away.
-  // Steps forecasts weight loss, so it's offered only to someone losing.
-  const invite = steps.available && !steps.on && !steps.prefs.inviteDismissed && goal.type === 'lose' && weighIns.length > 0;
+  // Offered under the numbers, and as a tab, until it's tried or put away (only for a weight-loss goal).
+  const invite = steps.offered && weighIns.length > 0;
+  const tabs = steps.on || steps.offered;
 
   return (
     <ThemedView style={styles.container}>
@@ -69,7 +69,7 @@ export default function HomeScreen() {
         {invite && <StepsInvite goalKg={goal.targetKg} unit={unit} />}
       </ScrollView>
 
-      <SafeAreaView edges={steps.on ? [] : ['bottom']} style={styles.actions}>
+      <SafeAreaView edges={tabs ? [] : ['bottom']} style={styles.actions}>
         <Button label="+ Log weight" onPress={() => router.push('/log')} />
         {__DEV__ && (
           <Link href="/demo" style={styles.demoLink}>

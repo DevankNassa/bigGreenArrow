@@ -116,7 +116,7 @@ export default function StepsScreen() {
       <Goal overview={overview} />
       <View style={styles.rows}>
         {forecast.status === 'ok' && <WeekRow forecast={forecast} />}
-        {forecast.status === 'ok' && <StatRow label="Time map" onPress={() => router.push('/steps/map')} />}
+        <StatRow label="Time map" onPress={() => router.push('/steps/map')} />
         <StatRow label="Walked so far" value={grouped(totals.steps)} onPress={() => router.push('/steps/walked')} />
         <Achievements overview={overview} />
       </View>
@@ -254,6 +254,11 @@ function Forecasted({ forecast, goalText, calories }: { forecast: Forecast; goal
       <Text style={[styles.sentence, { color: theme.textSecondary }]}>
         {`${at}. ${range}`}
       </Text>
+      {!calories && (
+        <Text style={[styles.sentence, styles.bold, { color: theme.text }]}>
+          Works without calorie data: what you eat is read from your weigh-ins.
+        </Text>
+      )}
       {driftText && <Text style={[styles.sentence, styles.bold, { color: theme.warn }]}>{driftText}</Text>}
       <View style={styles.cta}>
         <Button label="See what changes it" onPress={() => router.push('/steps/choices')} />

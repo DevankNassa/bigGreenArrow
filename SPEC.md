@@ -202,7 +202,7 @@ The arrow needs enough data before it can mean anything.
 └─────────────────────────────┘
 ```
 - The scale weight is visually secondary on purpose.
-- With the Labs option on (§18), a tab bar along the bottom switches between *Arrow* (Home) and *Steps*, which shows today's steps in the tab. While it's off, a card under the numbers offers it once (*Try Steps* or *Not now*), only on iPhone, for a `lose` goal and after the first weigh-in.
+- With the Labs option on (§18), a tab bar along the bottom switches between *Arrow* (Home) and *Steps*, which shows today's steps in the tab. Until it's been set up, on an iPhone with a `lose` goal, the tab bar is there too (*Steps* opens the setup) and a card under the numbers offers it (*Try Steps*, after the first weigh-in). *Not now* puts both away; once set up and switched off, neither shows.
 - Optional setting: **"Hide scale weight"**, which shows only trend and rate. This helps users who find raw numbers stressful.
 
 ### 7.2 Log Weight
@@ -516,8 +516,8 @@ The larger of 90% of resting burn (rounded to 50) and 1,500 (male) or 1,200 (fem
 ### 18.4 Screens
 | Screen | What it shows |
 |---|---|
-| Setup | Five steps, one route: what it is, about you, *Do you count calories?*, Apple Health (what's read and what isn't asked), daily steps with the month they give. Also from Labs → *Run setup again* |
-| Steps (tab) | Today's steps against the daily goal, with a bar and the minutes of walking left. The month the goal weight is reached on the plan, its range, and *See what changes it*. Rows to This week, Time map, Walked so far, Achievements. A one-time *Do you count calories?* card for anyone who turned it on before the setup existed |
+| Setup | Five steps, one route: what it is, about you, *Do you count calories?*, Apple Health (what's read and what isn't asked), daily steps with the month they give. Also from Labs → *Run setup again*, and from the Steps tab before it's set up |
+| Steps (tab) | Today's steps against the daily goal, with a bar and the minutes of walking left. The month the goal weight is reached on the plan, its range, and *See what changes it*. For someone who doesn't count calories, a line says it works without calorie data. Rows to This week, Time map (always; until there's a forecast it says what it waits for: weigh-ins, the profile, a goal, steps), Walked so far, Achievements. A one-time *Do you count calories?* card for anyone who turned it on before the setup existed |
 | What changes it | When the goal is reached as now, walking more (the next round thousand a day, and 2,000 beyond it), eating 100 or 200 less (or fewer calories), the first walk and 100 less together, and the user's plan, each with its month, how much sooner, and a bar. A tap makes it the plan. Below: what one lazy day or one feast costs, and the steps to walk a feast back |
 | Time map | Steps a day across, food up the side (less food higher), with filled bands of months to the goal, a hatched area where weight levels off short of it and a hatched strip of too little food. A dashed line and ring mark now, a puck the plan. Up and right is sooner. Dragging or the steppers try a plan; nothing is saved until *Make this my plan*. Food is *as now / 100 less* or calories, by whether the user counts. Bounds and bands come from the person's own numbers |
 | This week | The last 7 full days as bars against the daily goal, what they did to the date (*On track*, *2 days sooner*), the finish month, and food over or under plan only for someone who counts |

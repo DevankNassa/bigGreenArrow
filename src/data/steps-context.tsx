@@ -29,6 +29,8 @@ export interface StepsData {
   available: boolean;
   /** "Steps to goal" is switched on. */
   on: boolean;
+  /** Off, never set up and not put away, with a weight-loss goal: Home offers it, with a Steps tab that opens the setup. */
+  offered: boolean;
   prefs: StepsPreferences;
   today: IsoDate;
   goal: Goal;
@@ -156,6 +158,7 @@ export function StepsProvider({ children }: { children: ReactNode }) {
   const data: StepsData = {
     available: supported || demo !== null,
     on,
+    offered: supported && !on && goal.type === 'lose' && !prefs.setUp && !prefs.inviteDismissed,
     prefs,
     today,
     goal,

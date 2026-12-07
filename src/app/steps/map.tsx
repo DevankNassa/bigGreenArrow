@@ -1,17 +1,18 @@
-import { Redirect } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/button';
+import { PaperPage } from '@/components/steps/paper-page';
 import { Body, HeroHeadline, HeroLine, HeroPage, Kicker } from '@/components/steps/parts';
 import { MapKey, TimeMapChart, type MapPoint } from '@/components/steps/time-map-chart';
 import { Stepper } from '@/components/stepper';
 import { HeroAccent, Type } from '@/constants/theme';
 import { useSteps } from '@/data/steps-context';
-import { losing, timeMap, type Forecast } from '@/engine/steps';
+import { losing, timeMap, type Forecast, type ForecastState } from '@/engine/steps';
 import { useTheme } from '@/hooks/use-theme';
 import { haptic } from '@/lib/haptics';
-import { aboutWeight, foodShort, grouped } from '@/lib/steps-labels';
+import { aboutWeight, foodShort, grouped, moreWeighIns } from '@/lib/steps-labels';
 import {
   againstNow,
   describePoint,
@@ -35,8 +36,43 @@ const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n
 export default function MapScreen() {
   const { on, overview } = useSteps();
   if (!on) return <Redirect href="/" />;
-  if (overview?.forecast.status !== 'ok') return <Redirect href="/steps" />;
+  if (overview?.forecast.status !== 'ok') return <NotYet forecast={overview?.forecast ?? null} />;
   return <MapBody forecast={overview.forecast} />;
+}
+
+/** Until there's a forecast, what the map is waiting for, and the one thing that helps. */
+function NotYet({ forecast }: { forecast: ForecastState | null }) {
+  const { openHealthSettings } = useSteps();
+  const go = (href: '/log' | '/steps/setup' | '/settings/goal') => () => router.push(href);
+  let text = 'Reading your steps from Apple Health…';
+  let action: { label: string; onPress: () => void } | null = null;
+  switch (forecast?.status) {
+    case 'too_little':
+      text = `The map draws itself after ${moreWeighIns(forecast.needed - forecast.weighIns).toLowerCase()}. It needs about two weeks of weigh-ins to see how fast you lose, with or without calorie data.`;
+      action = { label: '+ Log weight', onPress: go('/log') };
+      break;
+    case 'no_profile':
+      text = 'The map needs your height, year born and sex, for the resting burn.';
+      action = { label: 'Finish setting up', onPress: go('/steps/setup') };
+      break;
+    case 'no_goal':
+      text = 'The map is for a weight-loss goal with a goal weight.';
+      action = { label: 'Set a goal', onPress: go('/settings/goal') };
+      break;
+    case 'no_steps':
+      text = 'The map needs a few days of steps. No steps came from Apple Health, so check that Big Green Arrow can read them.';
+      action = { label: 'Open Health', onPress: openHealthSettings };
+      break;
+    case 'reached':
+      text = 'You’re at your goal weight, so there’s nothing left to map.';
+      break;
+  }
+  return (
+    <PaperPage title="Time map" subtitle="Steps a day across, food up the side, coloured by months to your goal.">
+      <Body>{text}</Body>
+      {action && <Button label={action.label} onPress={action.onPress} />}
+    </PaperPage>
+  );
 }
 
 function MapBody({ forecast }: { forecast: Forecast }) {

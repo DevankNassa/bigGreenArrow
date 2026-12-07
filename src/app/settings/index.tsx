@@ -15,6 +15,7 @@ import { MaxContentWidth, Spacing, ToneColors } from '@/constants/theme';
 import { useData } from '@/data/data-context';
 import { useSteps } from '@/data/steps-context';
 import { useTheme } from '@/hooks/use-theme';
+import { versionText } from '@/lib/build-info';
 import { shareWeighInsCsv } from '@/lib/export-data';
 import { formatWeight } from '@/lib/weight-input';
 
@@ -124,7 +125,7 @@ export default function SettingsScreen() {
           </ThemedText>
 
           <ThemedText type="small" themeColor="textSecondary" style={[styles.footer, { borderTopColor: theme.backgroundSelected }]}>
-            Big Green Arrow is free and open source (MIT). Not medical advice.
+            {`Big Green Arrow is free and open source (MIT). Not medical advice.\n${versionText()}`}
           </ThemedText>
         </ScrollView>
 

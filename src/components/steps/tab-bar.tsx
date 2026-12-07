@@ -12,20 +12,20 @@ import { grouped } from '@/lib/steps-labels';
 type Tab = 'arrow' | 'steps';
 
 /**
- * Arrow and Steps along the bottom, only while "Steps to goal" is on. Steps
- * sits on top of Home in the stack without a slide, so switching back is a
- * step back.
+ * Arrow and Steps along the bottom while "Steps to goal" is on, and while it's
+ * offered (then Steps opens the setup). Steps sits on top of Home in the stack
+ * without a slide, so switching back is a step back.
  */
 export function StepsTabBar({ current }: { current: Tab }) {
   const theme = useTheme();
-  const { on, overview } = useSteps();
-  if (!on) return null;
+  const { on, offered, overview } = useSteps();
+  if (!on && !offered) return null;
 
   const today = overview ? grouped(overview.totals.today) : '–';
   const go = (tab: Tab) => {
     if (tab === current) return;
     haptic('tap');
-    if (tab === 'steps') router.push('/steps');
+    if (tab === 'steps') router.push(on ? '/steps' : '/steps/setup');
     else if (router.canGoBack()) router.back();
     else router.replace('/');
   };
@@ -63,7 +63,7 @@ export function StepsTabBar({ current }: { current: Tab }) {
     <SafeAreaView edges={['bottom']} style={[styles.bar, { borderTopColor: theme.text, backgroundColor: theme.background }]}>
       <View accessibilityRole="tablist" style={styles.row}>
         {item('arrow', 'Arrow', 'Arrow')}
-        {item('steps', `Steps · ${today}`, `Steps, ${today} today`)}
+        {on ? item('steps', `Steps · ${today}`, `Steps, ${today} today`) : item('steps', 'Steps', 'Steps, set it up')}
       </View>
     </SafeAreaView>
   );

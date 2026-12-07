@@ -183,24 +183,29 @@ describe('Steps', () => {
     expect(mockRouter.push).toHaveBeenCalledWith('/steps/choices');
   });
 
-  it('never says calories to someone who doesn’t count them', async () => {
+  it('never shows a calorie number to someone who doesn’t count them, and says it needs none', async () => {
     for (const element of [<StepsScreen key="s" />, <MapScreen key="m" />, <ChoicesScreen key="c" />, <WeekScreen key="w" />, <WalkedScreen key="k" />]) {
       await show(element, demo('number'));
-      expect(shown()).not.toMatch(/calorie/i);
+      expect(shown()).not.toMatch(/\d calories|calories a day|calorie plan|kcal/i);
+      expect(drawn()).not.toMatch(/CALORIES/);
       await act(async () => screen.unmount());
     }
+    await show(<StepsScreen />, demo('number'));
+    expect(shown()).toContain('Works without calorie data: what you eat is read from your weigh-ins.');
   });
 
   it('talks calories to someone who counts them', async () => {
     await show(<StepsScreen />, demo('counting'));
     expect(shown()).toContain('Your plan: 7,000 steps and 2,000 calories a day');
+    expect(shown()).not.toContain('Works without calorie data');
   });
 
   it('falls back to the weigh-ins when logging stops, and when there is no food at all', async () => {
     for (const key of ['stopped', 'no-food']) {
       await show(<StepsScreen />, demo(key));
       expect(shown()).toMatch(/Your plan: 7,000 steps a day, food as now\. Could be/);
-      expect(shown()).not.toMatch(/calorie/i);
+      expect(shown()).toContain('Works without calorie data');
+      expect(shown()).not.toMatch(/\d calories|calories a day/i);
       await act(async () => screen.unmount());
     }
   });
@@ -218,6 +223,22 @@ describe('Steps', () => {
     await show(<StepsScreen />, demo('too-little'));
     expect(shown()).toContain('FOUR MORE WEIGH-INS');
     expect(shown()).not.toContain('See what changes it');
+  });
+
+  it('always has the time map, which says what it waits for until it can draw', async () => {
+    await show(<StepsScreen />, demo('too-little'));
+    await press('Time map');
+    expect(mockRouter.push).toHaveBeenCalledWith('/steps/map');
+    await act(async () => screen.unmount());
+    await show(<MapScreen />, demo('too-little'));
+    expect(shown()).toContain('The map draws itself after four more weigh-ins.');
+    await press('+ Log weight');
+    expect(mockRouter.push).toHaveBeenCalledWith('/log');
+    await act(async () => screen.unmount());
+    await show(<MapScreen />, demo('no-profile'));
+    expect(shown()).toContain('height, year born and sex');
+    await press('Finish setting up');
+    expect(mockRouter.push).toHaveBeenCalledWith('/steps/setup');
   });
 
   it('asks to check permissions when there are no steps at all', async () => {
@@ -501,14 +522,22 @@ describe('Labs settings', () => {
 });
 
 describe('with Labs off', () => {
-  it('home offers it under the numbers, without asking Health', async () => {
+  const tab = () => screen.root.findAll((n) => typeof n.type !== 'string' && n.props.accessibilityLabel === 'Steps, set it up' && n.props.onPress);
+
+  it('home offers it under the numbers and as a tab, without asking Health', async () => {
     await show(<HomeScreen />);
     expect(shown()).toContain('Scale today');
     expect(shown()).toContain('Walk it off, and see when.');
-    expect(shown()).not.toContain('Steps ·');
+    expect(tab()).toHaveLength(1);
     expect(mockAdapter.requestAccess).not.toHaveBeenCalled();
     expect(mockAdapter.readDays).not.toHaveBeenCalled();
     await press('Try Steps');
+    expect(mockRouter.push).toHaveBeenCalledWith('/steps/setup');
+  });
+
+  it('the Steps tab opens the setup', async () => {
+    await show(<HomeScreen />);
+    await press('Steps, set it up');
     expect(mockRouter.push).toHaveBeenCalledWith('/steps/setup');
   });
 
@@ -516,22 +545,34 @@ describe('with Labs off', () => {
     await show(<HomeScreen />);
     await press('Not now');
     expect(mockPatch).toHaveBeenCalledWith({ inviteDismissed: true });
+    await act(async () => screen.unmount());
+    mockPreferences = { ...mockPreferences, labs: { steps: { ...mockPreferences.labs.steps, inviteDismissed: true } } };
+    await show(<HomeScreen />);
+    expect(shown()).not.toContain('Walk it off');
+    expect(tab()).toHaveLength(0);
   });
 
-  it('home is as before without a health store, before the first weigh-in, or when gaining', async () => {
-    mockHasAdapter = false;
-    await show(<HomeScreen />);
-    expect(shown()).not.toMatch(/Walk it off|Steps ·/);
-    await act(async () => screen.unmount());
-    mockHasAdapter = true;
+  it('home has the tab but no card before the first weigh-in', async () => {
     mockWeighIns = [];
     await show(<HomeScreen />);
-    expect(shown()).not.toMatch(/Walk it off|Steps ·/);
-    await act(async () => screen.unmount());
-    mockWeighIns = weighIns(30);
-    mockPreferences = { ...mockPreferences, goal: { ...mockPreferences.goal, type: 'gain' } };
+    expect(shown()).not.toContain('Walk it off');
+    expect(tab()).toHaveLength(1);
+  });
+
+  it('home offers nothing without a health store, when gaining, or once set up and switched off', async () => {
+    mockHasAdapter = false;
     await show(<HomeScreen />);
-    expect(shown()).not.toMatch(/Walk it off|Steps ·/);
+    expect(shown()).not.toMatch(/Walk it off|Steps/);
+    await act(async () => screen.unmount());
+    mockHasAdapter = true;
+    const before = mockPreferences;
+    mockPreferences = { ...before, goal: { ...before.goal, type: 'gain' } };
+    await show(<HomeScreen />);
+    expect(shown()).not.toMatch(/Walk it off|Steps/);
+    await act(async () => screen.unmount());
+    mockPreferences = { ...before, labs: { steps: { ...before.labs.steps, setUp: true } } };
+    await show(<HomeScreen />);
+    expect(shown()).not.toMatch(/Walk it off|Steps/);
   });
 
   it('Settings offers it, off, on iPhone', async () => {

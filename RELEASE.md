@@ -6,7 +6,9 @@
 Mac (`expo prebuild`, then `xcodebuild`) and uploads it to App Store
 Connect. It runs on the `xcode-27` image (macOS 27, Xcode 27.1), so builds use
 the iOS 27 SDK that Expo SDK 58 targets; App Store uploads need that SDK from
-April 2027. The first step prints the Xcode and SDK versions. No Mac and no EAS account are needed. The repo is public, so the
+April 2027. The first step prints the Xcode and SDK versions. The build number
+and commit are shown at the bottom of Settings (`Version 1.0.0 (12) · 1a2b3c4`),
+so a tester can tell which build is installed. No Mac and no EAS account are needed. The repo is public, so the
 macOS runner minutes are free. The only cost is the Apple Developer Program.
 
 One-time setup. The distribution certificate and the App Store Connect API
