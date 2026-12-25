@@ -1,0 +1,246 @@
+# Benchmark only, never merge. Builds and signs, but has NO upload step and
+# never reads the App Store Connect keys.
+name: CI bench
+on:
+  push:
+    branches: [ai/2026-12-25-ci-bench]
+permissions:
+  contents: read
+jobs:
+  ios:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { variant: base, os: xcode-27 }
+          - { variant: ccache, os: xcode-27 }
+          - { variant: cas, os: xcode-27 }
+          - { variant: base, os: macos-latest }
+          - { variant: cas, os: macos-latest }
+    name: ios ${{ matrix.variant }} ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    env:
+      V: ${{ matrix.variant }}
+      USE_CCACHE: ${{ matrix.variant == 'ccache' && '1' || '0' }}
+      CCACHE_DIR: /Users/runner/ccache
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: xcodebuild -version && sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string
+      - name: Restore node_modules
+        id: nm
+        if: matrix.variant == 'cas'
+        uses: actions/cache/restore@v6
+        with:
+          path: node_modules
+          key: nm-${{ matrix.os }}-${{ hashFiles('package-lock.json') }}
+      - name: npm ci
+        if: steps.nm.outputs.cache-hit != 'true'
+        run: npm ci
+      - name: Save node_modules
+        if: matrix.variant == 'cas' && steps.nm.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: node_modules
+          key: nm-${{ matrix.os }}-${{ hashFiles('package-lock.json') }}
+      - run: ./scripts/check-ios-prebuilds.sh
+      - name: Pod download cache
+        if: matrix.variant == 'cas'
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            ~/Library/Caches/ReactNative
+          key: pods-${{ matrix.os }}-${{ hashFiles('package-lock.json') }}
+      - name: JSI cache
+        if: matrix.variant == 'cas'
+        uses: actions/cache@v6
+        with:
+          path: node_modules/expo-modules-jsi/apple/Products
+          key: jsi-${{ matrix.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Compile cache
+        if: matrix.variant != 'base'
+        uses: actions/cache@v6
+        with:
+          path: |
+            /Users/runner/ccache
+            /Users/runner/xcode-cas
+          key: compile-${{ matrix.variant }}-${{ matrix.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Install ccache
+        if: matrix.variant == 'ccache'
+        run: command -v ccache || HOMEBREW_NO_AUTO_UPDATE=1 brew install ccache
+      - name: Generate the iOS project
+        run: npx expo prebuild --platform ios --clean
+      - name: Install signing certificate and profile
+        env:
+          CERT_P12: ${{ secrets.IOS_DIST_CERT_P12_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.IOS_DIST_CERT_PASSWORD }}
+          PROFILE: ${{ secrets.IOS_PROFILE_BASE64 }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 16)"
+          echo "$CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -P "$CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+
+          PROFILE_PATH="$RUNNER_TEMP/profile.mobileprovision"
+          echo "$PROFILE" | base64 --decode > "$PROFILE_PATH"
+          security cms -D -i "$PROFILE_PATH" > "$RUNNER_TEMP/profile.plist"
+          UUID=$(plutil -extract UUID raw "$RUNNER_TEMP/profile.plist")
+          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+          cp "$PROFILE_PATH" ~/Library/MobileDevice/Provisioning\ Profiles/"$UUID".mobileprovision
+          echo "PROFILE_NAME=$(plutil -extract Name raw "$RUNNER_TEMP/profile.plist")" >> "$GITHUB_ENV"
+          echo "TEAM_ID=$(plutil -extract TeamIdentifier.0 raw "$RUNNER_TEMP/profile.plist")" >> "$GITHUB_ENV"
+
+      # Manual distribution signing goes on the app target only. Passing it
+      # on the xcodebuild command line would also hit the CocoaPods targets,
+      # which can't take a provisioning profile.
+      - name: Configure manual signing and build number
+        run: |
+          WORKSPACE=$(ls -d ios/*.xcworkspace | head -1)
+          APP=$(basename "$WORKSPACE" .xcworkspace)
+          echo "WORKSPACE=$WORKSPACE" >> "$GITHUB_ENV"
+          echo "SCHEME=$APP" >> "$GITHUB_ENV"
+          BUNDLE_ID=$(node -p "require('./app.json').expo.ios.bundleIdentifier")
+          echo "BUNDLE_ID=$BUNDLE_ID" >> "$GITHUB_ENV"
+
+          python3 - "ios/$APP.xcodeproj/project.pbxproj" "$BUNDLE_ID" "$TEAM_ID" "$PROFILE_NAME" <<'PY'
+          import re, sys
+          path, bundle_id, team, profile = sys.argv[1:]
+          text = open(path).read()
+          drop = re.compile(r'^\s*("?CODE_SIGN_IDENTITY(\[sdk=iphoneos\*\])?"?|CODE_SIGN_STYLE|DEVELOPMENT_TEAM|PROVISIONING_PROFILE_SPECIFIER) = .*;\n', re.M)
+          signing = (
+              f'\t\t\t\tCODE_SIGN_STYLE = Manual;\n'
+              f'\t\t\t\tDEVELOPMENT_TEAM = {team};\n'
+              f'\t\t\t\tCODE_SIGN_IDENTITY = "Apple Distribution";\n'
+              f'\t\t\t\t"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "Apple Distribution";\n'
+              f'\t\t\t\tPROVISIONING_PROFILE_SPECIFIER = "{profile}";\n'
+          )
+          count = 0
+          def sign(block):
+              global count
+              body = block.group(0)
+              if f'PRODUCT_BUNDLE_IDENTIFIER = {bundle_id};' not in body and f'PRODUCT_BUNDLE_IDENTIFIER = "{bundle_id}";' not in body:
+                  return body
+              count += 1
+              body = drop.sub('', body)
+              return body.replace('buildSettings = {\n', 'buildSettings = {\n' + signing, 1)
+          text = re.sub(r'buildSettings = \{\n.*?\n\t\t\t\};', sign, text, flags=re.S)
+          if count == 0:
+              sys.exit(f'No build configuration found for {bundle_id}')
+          open(path, 'w').write(text)
+          print(f'Signed {count} build configurations')
+          PY
+
+          PLIST="ios/$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ github.run_number }}${{ github.run_attempt }}" "$PLIST"
+
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>provisioningProfiles</key>
+            <dict><key>$BUNDLE_ID</key><string>$PROFILE_NAME</string></dict>
+          </dict>
+          </plist>
+          EOF
+
+      - name: Archive
+        run: |
+          EXTRA=()
+          if [ "$V" = cas ]; then
+            EXTRA=(COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH=/Users/runner/xcode-cas COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES)
+          fi
+          s=0
+          xcodebuild archive -showBuildTimingSummary \
+            -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/app.xcarchive" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }}${{ github.run_attempt }} "${EXTRA[@]}" \
+            2>&1 | while IFS= read -r l; do printf '%s %s\n' "$SECONDS" "$l"; done > "$RUNNER_TEMP/archive.log" || true
+          tail -60 "$RUNNER_TEMP/archive.log"
+          grep -q 'ARCHIVE SUCCEEDED' "$RUNNER_TEMP/archive.log"
+      - name: Cache stats
+        if: always()
+        run: |
+          command -v ccache && ccache -sv || true
+          du -sh /Users/runner/ccache /Users/runner/xcode-cas node_modules/expo-modules-jsi/apple/Products ~/Library/Caches/CocoaPods ~/Library/Caches/ReactNative 2>/dev/null || true
+          grep -c 'cache hit' "$RUNNER_TEMP/archive.log" || true
+          grep -c 'cache miss' "$RUNNER_TEMP/archive.log" || true
+      - name: Export .ipa
+        run: |
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/app.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath build/ipa
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: log-${{ matrix.variant }}-${{ matrix.os }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/archive.log
+          retention-days: 7
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [serial, parallel]
+    runs-on: ubuntu-latest
+    name: check ${{ matrix.mode }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: nproc && npm ci
+      - run: echo '/// <reference types="expo/types" />' > expo-env.d.ts
+      - if: matrix.mode == 'serial'
+        run: npm run typecheck
+      - if: matrix.mode == 'serial'
+        run: npm run lint
+      - if: matrix.mode == 'serial'
+        run: npm test -- --ci
+      - if: matrix.mode == 'serial'
+        run: ./scripts/check-ios-prebuilds.sh
+      - name: Checks at once
+        if: matrix.mode == 'parallel'
+        run: |
+          log_dir=$(mktemp -d)
+          pids=() titles=()
+          start() {
+            titles+=("$1")
+            shift
+            "$@" > "$log_dir/${#pids[@]}" 2>&1 &
+            pids+=($!)
+          }
+          start "Typecheck" npm run typecheck
+          start "Lint" npm run lint
+          start "Test" npm test -- --ci
+          start "Prebuilt iOS frameworks" ./scripts/check-ios-prebuilds.sh
+          failed=0
+          for i in "${!pids[@]}"; do
+            status=0
+            wait "${pids[$i]}" || status=$?
+            echo "::group::${titles[$i]} (exit $status, ${SECONDS}s)"
+            cat "$log_dir/$i"
+            echo "::endgroup::"
+            if [ "$status" -ne 0 ]; then
+              echo "::error::${titles[$i]} failed with exit code $status"
+              failed=1
+            fi
+          done
+          exit "$failed"
