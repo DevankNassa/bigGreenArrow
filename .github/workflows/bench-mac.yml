@@ -1,9 +1,9 @@
 # Benchmark only, never merge. Builds and signs, but has NO upload step and
 # never reads the App Store Connect keys.
-name: CI bench
+name: CI bench mac
 on:
   push:
-    branches: [ai/2026-12-25-ci-bench]
+    branches: [ai/2026-12-25-ci-bench-mac]
 permissions:
   contents: read
 jobs:
@@ -12,11 +12,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { variant: base, os: xcode-27 }
           - { variant: ccache, os: xcode-27 }
           - { variant: cas, os: xcode-27 }
-          - { variant: base, os: macos-latest }
-          - { variant: cas, os: macos-latest }
     name: ios ${{ matrix.variant }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     env:
@@ -193,54 +190,3 @@ jobs:
           name: log-${{ matrix.variant }}-${{ matrix.os }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/archive.log
           retention-days: 7
-  check:
-    strategy:
-      fail-fast: false
-      matrix:
-        mode: [serial, parallel]
-    runs-on: ubuntu-latest
-    name: check ${{ matrix.mode }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: nproc && npm ci
-      - run: echo '/// <reference types="expo/types" />' > expo-env.d.ts
-      - if: matrix.mode == 'serial'
-        run: npm run typecheck
-      - if: matrix.mode == 'serial'
-        run: npm run lint
-      - if: matrix.mode == 'serial'
-        run: npm test -- --ci
-      - if: matrix.mode == 'serial'
-        run: ./scripts/check-ios-prebuilds.sh
-      - name: Checks at once
-        if: matrix.mode == 'parallel'
-        run: |
-          log_dir=$(mktemp -d)
-          pids=() titles=()
-          start() {
-            titles+=("$1")
-            shift
-            "$@" > "$log_dir/${#pids[@]}" 2>&1 &
-            pids+=($!)
-          }
-          start "Typecheck" npm run typecheck
-          start "Lint" npm run lint
-          start "Test" npm test -- --ci
-          start "Prebuilt iOS frameworks" ./scripts/check-ios-prebuilds.sh
-          failed=0
-          for i in "${!pids[@]}"; do
-            status=0
-            wait "${pids[$i]}" || status=$?
-            echo "::group::${titles[$i]} (exit $status, ${SECONDS}s)"
-            cat "$log_dir/$i"
-            echo "::endgroup::"
-            if [ "$status" -ne 0 ]; then
-              echo "::error::${titles[$i]} failed with exit code $status"
-              failed=1
-            fi
-          done
-          exit "$failed"
