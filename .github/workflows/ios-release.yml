@@ -36,6 +36,15 @@ jobs:
       # Fails fast if Expo's prebuilt frameworks disagree (launch crash in build 3).
       - run: ./scripts/check-ios-prebuilds.sh
 
+      # React Native's prebuilt archives, which `pod install` downloads otherwise.
+      - name: Cache CocoaPods downloads
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            ~/Library/Caches/ReactNative
+          key: pods-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
       # Generates ios/ from app.json and runs `pod install`.
       - name: Generate the iOS project
         run: npx expo prebuild --platform ios --clean
