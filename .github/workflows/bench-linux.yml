@@ -1,0 +1,40 @@
+# Benchmark only, never merge.
+name: CI bench linux
+on:
+  push:
+    branches: [ai/2026-12-25-ci-bench-linux]
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [npm, nm]
+    runs-on: ubuntu-latest
+    name: check ${{ matrix.mode }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: ${{ matrix.mode == 'npm' && 'npm' || '' }}
+          package-manager-cache: false
+      - name: node_modules cache
+        id: nm
+        if: matrix.mode == 'nm'
+        uses: actions/cache@v6
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package-lock.json') }}
+      - name: npm ci
+        if: steps.nm.outputs.cache-hit != 'true'
+        run: npm ci
+      - run: echo '/// <reference types="expo/types" />' > expo-env.d.ts
+      - name: Checks at once
+        run: |
+          pids=()
+          for c in "npm run typecheck" "npm run lint" "npm test -- --ci" ./scripts/check-ios-prebuilds.sh; do
+            (s=$SECONDS; $c; r=$?; echo "TOOK $((SECONDS-s))s $c"; exit $r) & pids+=($!)
+          done
+          f=0; for p in "${pids[@]}"; do wait $p || f=1; done; exit $f
