@@ -40,6 +40,21 @@ jobs:
       - name: Generate the iOS project
         run: npx expo prebuild --platform ios --clean
 
+      # Native code only changes with the dependencies or Xcode, so reuse what
+      # the last build compiled. The ExpoModulesJSI build script checks its own
+      # source hash and rebuilds if the restored copy doesn't match.
+      - name: Read the Xcode version
+        id: xcode
+        run: echo "version=$(xcodebuild -version | tr -cs 'A-Za-z0-9.\n' '-' | paste -sd- -)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache compiled native code
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/xcode-compilation-cache
+            node_modules/expo-modules-jsi/apple/Products
+          key: native-${{ steps.xcode.outputs.version }}-${{ hashFiles('package-lock.json') }}
+
       - name: Install signing certificate and profile
         env:
           CERT_P12: ${{ secrets.IOS_DIST_CERT_P12_BASE64 }}
@@ -132,6 +147,8 @@ jobs:
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/app.xcarchive" \
             CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            COMPILATION_CACHE_ENABLE_CACHING=YES \
+            COMPILATION_CACHE_CAS_PATH="$HOME/xcode-compilation-cache" \
             | tail -200
 
       - name: Export .ipa
