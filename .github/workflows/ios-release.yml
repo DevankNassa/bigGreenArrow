@@ -29,9 +29,26 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
+
+      # Restoring node_modules is faster than unpacking npm's download cache.
+      # The key is exact, so any dependency change does a clean `npm ci`.
+      - name: Restore node_modules
+        id: node_modules
+        uses: actions/cache/restore@v6
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json') }}
 
       - run: npm ci
+        if: steps.node_modules.outputs.cache-hit != 'true'
+
+      # Saved here, before the iOS build writes files into node_modules.
+      - name: Save node_modules
+        if: steps.node_modules.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: node_modules
+          key: ${{ steps.node_modules.outputs.cache-primary-key }}
 
       # Fails fast if Expo's prebuilt frameworks disagree (launch crash in build 3).
       - run: ./scripts/check-ios-prebuilds.sh
