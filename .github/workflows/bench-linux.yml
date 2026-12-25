@@ -8,33 +8,30 @@ permissions:
 jobs:
   check:
     strategy:
-      fail-fast: false
       matrix:
-        mode: [npm, nm]
+        rep: [1, 2, 3]
     runs-on: ubuntu-latest
-    name: check ${{ matrix.mode }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: ${{ matrix.mode == 'npm' && 'npm' || '' }}
-          package-manager-cache: false
-      - name: node_modules cache
+      - uses: actions/cache@v6
         id: nm
-        if: matrix.mode == 'nm'
-        uses: actions/cache@v6
         with:
           path: node_modules
           key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package-lock.json') }}
-      - name: npm ci
-        if: steps.nm.outputs.cache-hit != 'true'
+      - if: steps.nm.outputs.cache-hit != 'true'
         run: npm ci
       - run: echo '/// <reference types="expo/types" />' > expo-env.d.ts
-      - name: Checks at once
+      - name: Serial and parallel on the same machine
         run: |
-          pids=()
-          for c in "npm run typecheck" "npm run lint" "npm test -- --ci" ./scripts/check-ios-prebuilds.sh; do
-            (s=$SECONDS; $c; r=$?; echo "TOOK $((SECONDS-s))s $c"; exit $r) & pids+=($!)
+          clear() { rm -rf /tmp/jest_* .expo node_modules/.cache; }
+          serial() { npm run typecheck; npm run lint; npm test -- --ci; ./scripts/check-ios-prebuilds.sh; }
+          parallel() {
+            p=(); npm run typecheck & p+=($!); npm run lint & p+=($!); npm test -- --ci & p+=($!); ./scripts/check-ios-prebuilds.sh & p+=($!)
+            for x in "${p[@]}"; do wait $x; done
+          }
+          for m in serial parallel serial parallel; do
+            clear; a=$(date +%s%N); $m > /dev/null 2>&1; b=$(date +%s%N); echo "RESULT $m $(( (b-a)/1000000 ))ms"
           done
-          f=0; for p in "${pids[@]}"; do wait $p || f=1; done; exit $f
