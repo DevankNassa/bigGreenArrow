@@ -1,9 +1,9 @@
 # Benchmark only, never merge. Builds and signs, but has NO upload step and
 # never reads the App Store Connect keys.
-name: CI bench mac
+name: CI bench cas
 on:
   push:
-    branches: [ai/2026-12-25-ci-bench-mac]
+    branches: [ai/2026-12-25-ci-bench-cas]
 permissions:
   contents: read
 jobs:
@@ -12,7 +12,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { variant: ccache, os: xcode-27 }
           - { variant: cas, os: xcode-27 }
     name: ios ${{ matrix.variant }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
