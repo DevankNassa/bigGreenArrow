@@ -13,13 +13,11 @@ jobs:
       matrix:
         include:
           - { variant: ccache, os: xcode-27 }
-          - { variant: cas, os: xcode-27 }
     name: ios ${{ matrix.variant }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     env:
       V: ${{ matrix.variant }}
       USE_CCACHE: ${{ matrix.variant == 'ccache' && '1' || '0' }}
-      CCACHE_DIR: /Users/runner/ccache
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -63,9 +61,9 @@ jobs:
         uses: actions/cache@v6
         with:
           path: |
-            /Users/runner/ccache
+            /Users/runner/Library/Caches/ccache
             /Users/runner/xcode-cas
-          key: compile-${{ matrix.variant }}-${{ matrix.os }}-${{ hashFiles('package-lock.json') }}
+          key: compile2-${{ matrix.variant }}-${{ matrix.os }}-${{ hashFiles('package-lock.json') }}
       - name: Install ccache
         if: matrix.variant == 'ccache'
         run: command -v ccache || HOMEBREW_NO_AUTO_UPDATE=1 brew install ccache
@@ -173,8 +171,8 @@ jobs:
       - name: Cache stats
         if: always()
         run: |
-          command -v ccache && ccache -sv || true
-          du -sh /Users/runner/ccache /Users/runner/xcode-cas node_modules/expo-modules-jsi/apple/Products ~/Library/Caches/CocoaPods ~/Library/Caches/ReactNative 2>/dev/null || true
+          command -v ccache && ccache -sv || true; ls -d ~/.ccache ~/.cache/ccache ~/Library/Caches/ccache 2>/dev/null || true
+          du -sh /Users/runner/Library/Caches/ccache /Users/runner/xcode-cas node_modules/expo-modules-jsi/apple/Products ~/Library/Caches/CocoaPods ~/Library/Caches/ReactNative 2>/dev/null || true
           grep -c 'cache hit' "$RUNNER_TEMP/archive.log" || true
           grep -c 'cache miss' "$RUNNER_TEMP/archive.log" || true
       - name: Export .ipa
